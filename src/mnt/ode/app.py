@@ -65,7 +65,7 @@ def set_platform_specifics(app: QApplication, icon_loader: IconLoader, logger: l
         try:
             import ctypes  # noqa: PLC0415
 
-            app_id = "cda-tum.mnt-opdom-explorer.1.0"
+            app_id = "cda-tum.mnt-ode.1.0"
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
             logger.info("Windows AppUserModelID set.")
         except ImportError:

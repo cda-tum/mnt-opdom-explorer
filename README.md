@@ -40,8 +40,8 @@ physical simulations—one for each possible input pattern of _L_.
 First, clone the repository to your local machine using Git:
 
 ```bash
-git clone https://github.com/cda-tum/opdom-explore.git
-cd opdom-explore
+git clone https://github.com/cda-tum/mnt-opdom-explorer.git
+cd mnt-opdom-explorer
 ```
 
 ### 🖥️ Step 2: Running the Application
@@ -55,8 +55,7 @@ pip install uv
 Second, to start the _Operational Domain Explorer_, run the application as follows:
 
 ```bash
-cd src/mnt/opdom_explorer/
-uv run main.py
+uv run src/mnt/ode/app.py
 ```
 
 ### ✅ Step 3: Running Tests
