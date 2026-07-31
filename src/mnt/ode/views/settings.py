@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import (
+    QAbstractButton,
     QButtonGroup,
     QComboBox,
     QDoubleSpinBox,
@@ -103,13 +104,19 @@ class Settings(QWidget):  # type: ignore[misc]
         super().__init__(parent)
         self._vm = view_model
         self._icon_loader = IconLoader()
+        self._x_param_combo: QComboBox
+        self._y_param_combo: QComboBox
+        self._z_param_combo: QComboBox
+        self._x_range_selector_widget: RangeSelectorWidget
+        self._y_range_selector_widget: RangeSelectorWidget
+        self._z_range_selector_widget: RangeSelectorWidget
+        self._signal_blocked_widgets: tuple[QWidget, ...] = ()
 
         self._init_ui()
         self._connect_ui_to_vm()
         self._connect_vm_to_ui()
         self._apply_styles()
-        self.populate_settings(self._vm.current_settings)
-        logger.debug("Settings panel initialized and connected to ViewModel.")
+        self._on_settings_changed(self._vm.current_settings)
 
     def _init_ui(self) -> None:
         """Sets up the main UI structure of the settings panel."""
@@ -151,6 +158,7 @@ class Settings(QWidget):  # type: ignore[misc]
         outer_layout.addWidget(self.run_button)
 
         self.setLayout(outer_layout)
+        self._initialize_signal_blocked_widgets()
 
     def _create_physical_simulation_group(self) -> IconGroupBoxWidget:
         """Creates the group box for physical simulation settings.
@@ -202,7 +210,7 @@ class Settings(QWidget):  # type: ignore[misc]
         self.mu_minus_spinbox.setDecimals(MU_MINUS_DECIMALS)
         self.mu_minus_spinbox.setSingleStep(MU_MINUS_STEP)
         mu_info = InfoTagWidget(
-            "μ_ is the energy difference between the Fermi Energy and the charge transition level (0/−) in eV."  # noqa: RUF001
+            "μ_ is the energy difference between the Fermi Energy and the charge transition level (0/-) in eV."
         )
         mu_row = QHBoxLayout()
         mu_label = QLabel("μ_ [eV]:")
@@ -336,11 +344,17 @@ class Settings(QWidget):  # type: ignore[misc]
         sweep_group_box = QGroupBox("Parameter Sweep Settings")
         sweep_main_layout = QVBoxLayout(sweep_group_box)
 
-        self.x_sweep_widget_container = self._create_sweep_dimension_ui("X")
+        self.x_sweep_widget_container, self._x_param_combo, self._x_range_selector_widget = (
+            self._create_sweep_dimension_ui("X")
+        )
         sweep_main_layout.addWidget(self.x_sweep_widget_container)
-        self.y_sweep_widget_container = self._create_sweep_dimension_ui("Y")
+        self.y_sweep_widget_container, self._y_param_combo, self._y_range_selector_widget = (
+            self._create_sweep_dimension_ui("Y")
+        )
         sweep_main_layout.addWidget(self.y_sweep_widget_container)
-        self.z_sweep_widget_container = self._create_sweep_dimension_ui("Z", include_none_option=True)
+        self.z_sweep_widget_container, self._z_param_combo, self._z_range_selector_widget = (
+            self._create_sweep_dimension_ui("Z", include_none_option=True)
+        )
         sweep_main_layout.addWidget(self.z_sweep_widget_container)
 
         sweep_group_box.setLayout(sweep_main_layout)
@@ -349,7 +363,10 @@ class Settings(QWidget):  # type: ignore[misc]
         group_box.add_layout(main_op_layout)
         return group_box
 
-    def _create_sweep_dimension_ui(self, dimension: str, *, include_none_option: bool = False) -> QWidget:
+    @staticmethod
+    def _create_sweep_dimension_ui(
+        dimension: str, *, include_none_option: bool = False
+    ) -> tuple[QWidget, QComboBox, RangeSelectorWidget]:
         """Creates a widget for a sweep dimension (X, Y, or Z) with parameter selection and range selector.
 
         Args:
@@ -357,7 +374,7 @@ class Settings(QWidget):  # type: ignore[misc]
             include_none_option: Whether to include the "None" option for Z.
 
         Returns:
-            QWidget: The widget containing the sweep dimension selector and range selector.
+            A tuple containing the container widget, parameter combo box, and range selector.
         """
         container = QWidget()
         layout = QVBoxLayout(container)
@@ -397,72 +414,60 @@ class Settings(QWidget):  # type: ignore[misc]
         layout.addLayout(row)
         layout.addWidget(range_selector)
 
-        prefix_lower = dimension.lower()
-        setattr(self, f"_{prefix_lower}_param_combo", param_combo)
-        setattr(self, f"_{prefix_lower}_range_selector_widget", range_selector)
+        return container, param_combo, range_selector
 
-        return container
+    def _initialize_signal_blocked_widgets(self) -> None:
+        """Track the specific input widgets that must ignore signals during UI repopulation."""
+        self._signal_blocked_widgets = (
+            self.engine_combo,
+            self.epsilon_r_spinbox,
+            self.lambda_tf_spinbox,
+            self.mu_minus_spinbox,
+            self.boolean_function_combo,
+            self.distance_encoding_radio,
+            self.presence_encoding_radio,
+            self.algorithm_combo,
+            self.random_samples_spinbox,
+            self.tolerate_kinks_radio,
+            self.reject_kinks_radio,
+            self._x_param_combo,
+            self._y_param_combo,
+            self._z_param_combo,
+            self._x_range_selector_widget,
+            self._y_range_selector_widget,
+            self._z_range_selector_widget,
+        )
 
     def _connect_ui_to_vm(self) -> None:
         """Connects UI element signals to ViewModel slots."""
-        self.engine_combo.currentIndexChanged.connect(lambda _: self._vm.set_engine(self.engine_combo.currentData()))
+        self.engine_combo.currentIndexChanged.connect(self._on_engine_combo_changed)
         self.epsilon_r_spinbox.valueChanged.connect(self._vm.set_physical_param_epsilon_r)
         self.lambda_tf_spinbox.valueChanged.connect(self._vm.set_physical_param_lambda_tf)
         self.mu_minus_spinbox.valueChanged.connect(self._vm.set_physical_param_mu_minus)
 
-        self.boolean_function_combo.currentIndexChanged.connect(
-            lambda _: self._vm.set_boolean_function(self.boolean_function_combo.currentData())
-        )
-        self.input_signal_encoding_group.buttonToggled.connect(
-            lambda btn, checked: self._vm.set_input_signal_encoding(
-                (
-                    InputSignalEncoding.DISTANCE
-                    if self.input_signal_encoding_group.id(btn) == 0
-                    else InputSignalEncoding.PRESENCE
-                ).value
-            )
-            if checked
-            else None
-        )
+        self.boolean_function_combo.currentIndexChanged.connect(self._on_boolean_function_combo_changed)
+        self.input_signal_encoding_group.buttonToggled.connect(self._on_input_signal_encoding_toggled)
 
-        self.algorithm_combo.currentIndexChanged.connect(
-            lambda _: self._vm.set_algorithm(self.algorithm_combo.currentData())
-        )
+        self.algorithm_combo.currentIndexChanged.connect(self._on_algorithm_combo_changed)
         self.random_samples_spinbox.valueChanged.connect(self._vm.set_random_samples)
-        self.operational_condition_group.buttonToggled.connect(
-            lambda btn, checked: self._vm.set_operational_condition(
-                (
-                    OperationalCondition.TOLERATE_KINKS
-                    if self.operational_condition_group.id(btn) == 0
-                    else OperationalCondition.REJECT_KINKS
-                ).value
-            )
-            if checked
-            else None
-        )
+        self.operational_condition_group.buttonToggled.connect(self._on_operational_condition_toggled)
 
         # Connect X Sweep
-        self._x_param_combo.currentIndexChanged.connect(
-            lambda _: self._vm.set_x_sweep_parameter(self._x_param_combo.currentData())
-        )
+        self._x_param_combo.currentIndexChanged.connect(self._on_x_sweep_parameter_changed)
         self._x_range_selector_widget.min_value_changed.connect(self._vm.set_x_sweep_min)
         self._x_range_selector_widget.max_value_changed.connect(self._vm.set_x_sweep_max)
         self._x_range_selector_widget.step_value_changed.connect(self._vm.set_x_sweep_step)
         self._x_range_selector_widget.log_scale_toggled.connect(self._vm.set_x_sweep_log_scale)
 
         # Connect Y Sweep
-        self._y_param_combo.currentIndexChanged.connect(
-            lambda _: self._vm.set_y_sweep_parameter(self._y_param_combo.currentData())
-        )
+        self._y_param_combo.currentIndexChanged.connect(self._on_y_sweep_parameter_changed)
         self._y_range_selector_widget.min_value_changed.connect(self._vm.set_y_sweep_min)
         self._y_range_selector_widget.max_value_changed.connect(self._vm.set_y_sweep_max)
         self._y_range_selector_widget.step_value_changed.connect(self._vm.set_y_sweep_step)
         self._y_range_selector_widget.log_scale_toggled.connect(self._vm.set_y_sweep_log_scale)
 
         # Connect Z Sweep
-        self._z_param_combo.currentIndexChanged.connect(
-            lambda _: self._vm.set_z_sweep_parameter(self._z_param_combo.currentData())
-        )
+        self._z_param_combo.currentIndexChanged.connect(self._on_z_sweep_parameter_changed)
         self._z_range_selector_widget.min_value_changed.connect(self._vm.set_z_sweep_min)
         self._z_range_selector_widget.max_value_changed.connect(self._vm.set_z_sweep_max)
         self._z_range_selector_widget.step_value_changed.connect(self._vm.set_z_sweep_step)
@@ -470,12 +475,71 @@ class Settings(QWidget):  # type: ignore[misc]
 
     def _connect_vm_to_ui(self) -> None:
         """Connects ViewModel signals to UI update slots."""
-        self._vm.settings_changed.connect(self.populate_settings)
+        self._vm.settings_changed.connect(self._on_settings_changed)
         self._vm.random_samples_enabled_changed.connect(self.random_samples_spinbox.setEnabled)
         self._vm.log_scale_enabled_changed.connect(self._update_log_scale_enabled_state)
         self._vm.base_parameter_enabled_changed.connect(self._update_base_parameter_enabled_state)
         self._vm.contour_tracing_option_enabled_changed.connect(self._set_contour_tracing_option_enabled)
         self._vm.settings_changed.connect(self._update_all_log_scale_enabled_states)
+
+    @pyqtSlot(ApplicationSettingsModel)  # type: ignore[misc]
+    def _on_settings_changed(self, settings_model: ApplicationSettingsModel) -> None:
+        """Refresh the form when the ViewModel publishes updated settings."""
+        self.populate_settings(settings_model)
+
+    @pyqtSlot(int)  # type: ignore[misc]
+    def _on_engine_combo_changed(self, _: int) -> None:
+        """Forward the selected simulation engine to the ViewModel."""
+        self._vm.set_engine(self.engine_combo.currentData())
+
+    @pyqtSlot(int)  # type: ignore[misc]
+    def _on_boolean_function_combo_changed(self, _: int) -> None:
+        """Forward the selected boolean function to the ViewModel."""
+        self._vm.set_boolean_function(self.boolean_function_combo.currentData())
+
+    def _on_input_signal_encoding_toggled(self, button: QAbstractButton, checked: object) -> None:
+        """Forward the selected input-signal encoding when a radio button becomes checked."""
+        if not bool(checked):
+            return
+
+        encoding = (
+            InputSignalEncoding.DISTANCE
+            if self.input_signal_encoding_group.id(button) == 0
+            else InputSignalEncoding.PRESENCE
+        )
+        self._vm.set_input_signal_encoding(encoding.value)
+
+    @pyqtSlot(int)  # type: ignore[misc]
+    def _on_algorithm_combo_changed(self, _: int) -> None:
+        """Forward the selected operational-domain algorithm to the ViewModel."""
+        self._vm.set_algorithm(self.algorithm_combo.currentData())
+
+    def _on_operational_condition_toggled(self, button: QAbstractButton, checked: object) -> None:
+        """Forward the selected operational condition when a radio button becomes checked."""
+        if not bool(checked):
+            return
+
+        condition = (
+            OperationalCondition.TOLERATE_KINKS
+            if self.operational_condition_group.id(button) == 0
+            else OperationalCondition.REJECT_KINKS
+        )
+        self._vm.set_operational_condition(condition.value)
+
+    @pyqtSlot(int)  # type: ignore[misc]
+    def _on_x_sweep_parameter_changed(self, _: int) -> None:
+        """Forward the selected X-axis sweep parameter to the ViewModel."""
+        self._vm.set_x_sweep_parameter(self._x_param_combo.currentData())
+
+    @pyqtSlot(int)  # type: ignore[misc]
+    def _on_y_sweep_parameter_changed(self, _: int) -> None:
+        """Forward the selected Y-axis sweep parameter to the ViewModel."""
+        self._vm.set_y_sweep_parameter(self._y_param_combo.currentData())
+
+    @pyqtSlot(int)  # type: ignore[misc]
+    def _on_z_sweep_parameter_changed(self, _: int) -> None:
+        """Forward the selected Z-axis sweep parameter to the ViewModel."""
+        self._vm.set_z_sweep_parameter(self._z_param_combo.currentData())
 
     def _set_contour_tracing_option_enabled(self, enabled: bool) -> None:  # noqa: FBT001
         """Enables or disables the 'Contour Tracing' option in the algorithm combo.
@@ -503,9 +567,8 @@ class Settings(QWidget):  # type: ignore[misc]
             "y": self._y_range_selector_widget,
             "z": self._z_range_selector_widget,
         }
-        for range_selector in sweep_widget_map.values():
-            if range_selector:
-                self._vm.update_dependent_ui_states()
+        for _range_selector in sweep_widget_map.values():
+            self._vm.update_dependent_ui_states()
 
     @pyqtSlot(str, bool)  # type: ignore[misc]
     def _update_log_scale_enabled_state(self, dim_prefix: str, enabled: bool) -> None:  # noqa: FBT001
@@ -572,9 +635,7 @@ class Settings(QWidget):  # type: ignore[misc]
         Args:
             settings_model: The settings model to populate from.
         """
-        logger.info("Populating settings panel from model.")
-
-        for widget in self.findChildren(QWidget):
+        for widget in self._signal_blocked_widgets:
             widget.blockSignals(True)  # noqa: FBT003
 
         try:
@@ -623,7 +684,7 @@ class Settings(QWidget):  # type: ignore[misc]
             self._populate_sweep_dimension_ui("z", op_domain_settings.z_sweep)
 
         finally:
-            for widget in self.findChildren(QWidget):
+            for widget in self._signal_blocked_widgets:
                 widget.blockSignals(False)  # noqa: FBT003
 
         self._vm.update_dependent_ui_states()
@@ -671,7 +732,7 @@ class Settings(QWidget):  # type: ignore[misc]
             sweep_model.parameter_range.step_size,
         )
 
-        range_selector.log_scale_checkbox.setChecked(sweep_model.parameter_range.scale == AxisScale.LOGARITHMIC.value)
+        range_selector.set_log_scale_checked(checked=sweep_model.parameter_range.scale == AxisScale.LOGARITHMIC.value)
 
         is_z_and_none = prefix == "z" and sweep_model.dimension == SweepDimension.NONE.value
         is_xy_and_none = prefix in {"x", "y"} and sweep_model.dimension == SweepDimension.NONE.value
