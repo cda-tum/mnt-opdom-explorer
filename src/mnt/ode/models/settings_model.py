@@ -364,4 +364,4 @@ class ApplicationSettingsModel(BaseModel):
 
     physical_simulation: PhysicalSimulationSettingsModel = Field(default_factory=PhysicalSimulationSettingsModel)
     gate_function: GateFunctionSettingsModel = Field(default_factory=GateFunctionSettingsModel)
-    operational_domain: OperationalDomainSettingsModel = Field(default_factory=lambda: OperationalDomainSettingsModel())  # noqa: PLW0108
+    operational_domain: OperationalDomainSettingsModel = Field(default_factory=OperationalDomainSettingsModel)
