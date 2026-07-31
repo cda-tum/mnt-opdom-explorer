@@ -35,6 +35,7 @@ from ..models import (
     SweepDimensionModel,
 )
 from ..utils import IconLoader
+from ..utils.theme import get_theme_colors
 from .constants import (
     BUTTON_BORDER_RADIUS,
     BUTTON_DISABLED_DARKER,
@@ -75,7 +76,6 @@ from .constants import (
 from .theme import (
     BUTTON_BG_COLOR,
     BUTTON_TEXT_COLOR,
-    get_theme_colors,
 )
 from .widgets import IconGroupBoxWidget, InfoTagWidget, RangeSelectorWidget, SectionHeaderWidget
 

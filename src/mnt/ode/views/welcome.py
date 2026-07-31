@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..utils import IconLoader, is_dark_mode
+from ..utils.theme import get_theme_colors
 from .constants import (
     BUTTON_MIN_HEIGHT,
     BUTTON_MIN_WIDTH,
@@ -39,7 +40,6 @@ from .theme import (
     BUTTON_BG_COLOR,
     BUTTON_TEXT_COLOR,
     PROGRESS_BAR_CHUNK_COLOR,
-    get_theme_colors,
 )
 
 if TYPE_CHECKING:

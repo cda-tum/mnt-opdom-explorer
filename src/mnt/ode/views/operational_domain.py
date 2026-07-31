@@ -17,10 +17,10 @@ from PyQt6.QtWidgets import (
 
 from ..models import OperationalDomainPlotOptions
 from ..utils import IconLoader
+from ..utils.theme import get_theme_colors
 from .theme import (
     BUTTON_BG_COLOR,
     BUTTON_TEXT_COLOR,
-    get_theme_colors,
 )
 from .widgets import SectionHeaderWidget
 

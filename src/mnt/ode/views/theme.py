@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PyQt6.QtGui import QColor, QFont
 
-from ..utils import is_dark_mode
+from ..utils.theme import get_theme_colors as _get_theme_colors
 
 # --- Color Palette ---
 
@@ -65,38 +65,10 @@ PADDING_MEDIUM = SPACING_UNIT * 2
 PADDING_LARGE = SPACING_UNIT * 3
 
 
-# --- Helper function to get theme-dependent colors ---
 def get_theme_colors() -> dict[str, QColor]:
-    """Returns a dictionary of colors based on the current theme mode.
+    """Return theme colors via the neutral utils-layer implementation.
 
     Returns:
-        A dictionary mapping color names to their corresponding QColor values.
+        A mapping of semantic color names to ``QColor`` values.
     """
-    if is_dark_mode():
-        return {
-            "background_primary": DARK_BACKGROUND_PRIMARY,
-            "background_secondary": DARK_BACKGROUND_SECONDARY,
-            "background_tertiary": DARK_BACKGROUND_TERTIARY,
-            "text_primary": DARK_TEXT_PRIMARY,
-            "text_secondary": DARK_TEXT_SECONDARY,
-            "text_disabled": DARK_TEXT_DISABLED,
-            "border_primary": DARK_BORDER_PRIMARY,
-            "border_secondary": DARK_BORDER_SECONDARY,
-            "accent_main": ACCENT_BLUE_DARK,
-            "accent_secondary": ACCENT_TURQUOISE,
-            "accent_tertiary": ACCENT_ORANGE,
-        }
-    # Light mode
-    return {
-        "background_primary": LIGHT_BACKGROUND_PRIMARY,
-        "background_secondary": LIGHT_BACKGROUND_SECONDARY,
-        "background_tertiary": LIGHT_BACKGROUND_TERTIARY,
-        "text_primary": LIGHT_TEXT_PRIMARY,
-        "text_secondary": LIGHT_TEXT_SECONDARY,
-        "text_disabled": LIGHT_TEXT_DISABLED,
-        "border_primary": LIGHT_BORDER_PRIMARY,
-        "border_secondary": LIGHT_BORDER_SECONDARY,
-        "accent_main": ACCENT_BLUE_DARK,
-        "accent_secondary": ACCENT_TURQUOISE,
-        "accent_tertiary": ACCENT_ORANGE_LIGHT,
-    }
+    return _get_theme_colors()
