@@ -7,11 +7,16 @@ the Dependency Injection pattern to improve testability and maintainability.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PyQt6.QtCore import QThreadPool
 
 from .services import LayoutVisualizationService, SQDFileService
 from .utils import IconLoader
-from .viewmodels import MainWindowViewModel, WelcomeViewModel
+from .viewmodels import MainWindowViewModel, OperationalDomainViewModel, WelcomeViewModel
+
+if TYPE_CHECKING:
+    from .models import ApplicationSettingsModel, LayoutModel, OperationalDomainPlotOptions
 
 
 class ServiceContainer:
@@ -91,6 +96,30 @@ class ServiceContainer:
         return MainWindowViewModel(
             sqd_file_service=self.sqd_file_service,
             layout_viz_service=self.layout_viz_service,
+            create_operational_domain_viewmodel=self.create_operational_domain_viewmodel,
+            thread_pool=self.thread_pool,
+        )
+
+    def create_operational_domain_viewmodel(
+        self,
+        layout: LayoutModel,
+        settings: ApplicationSettingsModel,
+        plot_options: OperationalDomainPlotOptions,
+    ) -> OperationalDomainViewModel:
+        """Create an OperationalDomainViewModel with injected dependencies.
+
+        Args:
+            layout: The layout model for simulation.
+            settings: The application settings model.
+            plot_options: Options for plotting the operational domain.
+
+        Returns:
+            A fully configured OperationalDomainViewModel instance.
+        """
+        return OperationalDomainViewModel(
+            layout_model=layout,
+            settings=settings,
+            plot_options=plot_options,
             thread_pool=self.thread_pool,
         )
 

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QObject, QThreadPool, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, Qt, QThreadPool, pyqtSignal, pyqtSlot
 
 from ..models import (
     ApplicationSettingsModel,
@@ -15,7 +16,7 @@ from ..models import (
     OperationalDomainPlotOptions,
 )
 from ..tasks import GenerateLayoutPlotsTask, LoadFileTask, PixmapConversionTask
-from ..views.theme import get_theme_colors
+from ..utils import get_theme_colors
 from .operational_domain import OperationalDomainViewModel
 from .settings import SettingsViewModel
 
@@ -28,6 +29,11 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+OperationalDomainViewModelFactory = Callable[
+    [LayoutModel, ApplicationSettingsModel, OperationalDomainPlotOptions],
+    OperationalDomainViewModel,
+]
 
 
 class MainWindowViewModel(QObject):  # type: ignore[misc]
@@ -52,6 +58,7 @@ class MainWindowViewModel(QObject):  # type: ignore[misc]
         self,
         sqd_file_service: SQDFileService,
         layout_viz_service: LayoutVisualizationService,
+        create_operational_domain_viewmodel: OperationalDomainViewModelFactory,
         thread_pool: QThreadPool | None = None,
     ) -> None:
         """Initialize the MainWindowViewModel.
@@ -59,12 +66,15 @@ class MainWindowViewModel(QObject):  # type: ignore[misc]
         Args:
             sqd_file_service: Service for loading SQD files.
             layout_viz_service: Service for visualizing layouts.
+            create_operational_domain_viewmodel: Factory for creating the
+                OperationalDomainViewModel with injected dependencies.
             thread_pool: Optional thread pool for background tasks. If None, uses global instance.
         """
         super().__init__()
 
         self._sqd_file_service = sqd_file_service
         self._layout_viz_service = layout_viz_service
+        self._create_operational_domain_viewmodel = create_operational_domain_viewmodel
         self._thread_pool = thread_pool or QThreadPool.globalInstance()
         logger.info(
             "MainWindowViewModel initialized. Using QThreadPool with max threads: %d",
@@ -181,7 +191,7 @@ class MainWindowViewModel(QObject):  # type: ignore[misc]
         self.status_message = f"Loading {Path(file_path_str).name}..."
 
         load_task = LoadFileTask(self._sqd_file_service, file_path_str)
-        load_task.signals.finished.connect(self._handle_load_file_finished)
+        load_task.signals.finished.connect(self._handle_load_file_finished, Qt.ConnectionType.QueuedConnection)
         self._thread_pool.start(load_task)
 
     @pyqtSlot(LayoutModel, str, str)  # type: ignore[misc]
@@ -233,7 +243,9 @@ class MainWindowViewModel(QObject):  # type: ignore[misc]
         plot_task = GenerateLayoutPlotsTask(
             self._layout_viz_service, self._current_layout, thread_pool=self._thread_pool
         )  # Pass thread_pool
-        plot_task.signals.finished.connect(self._handle_generate_layout_plots_finished)
+        plot_task.signals.finished.connect(
+            self._handle_generate_layout_plots_finished, Qt.ConnectionType.QueuedConnection
+        )
         self._thread_pool.start(plot_task)
 
     @pyqtSlot(list, list, str)  # type: ignore[misc]
@@ -268,7 +280,9 @@ class MainWindowViewModel(QObject):  # type: ignore[misc]
                 len(presence_svgs),
             )
             conversion_task = PixmapConversionTask(distance_svgs, presence_svgs)
-            conversion_task.signals.conversion_pair_finished.connect(self._handle_pixmap_conversion_finished)
+            conversion_task.signals.conversion_pair_finished.connect(
+                self._handle_pixmap_conversion_finished, Qt.ConnectionType.QueuedConnection
+            )
             self._thread_pool.start(conversion_task)
         self.emit_can_run_simulation_changed()
 
@@ -333,8 +347,10 @@ class MainWindowViewModel(QObject):  # type: ignore[misc]
             title_color=theme_colors["text_primary"].name(),
         )
 
-        op_domain_vm = OperationalDomainViewModel(
-            self._current_layout, settings, self._operational_domain_plot_options, thread_pool=self._thread_pool
+        op_domain_vm = self._create_operational_domain_viewmodel(
+            self._current_layout,
+            settings,
+            self._operational_domain_plot_options,
         )
         # Connect to new signals from OperationalDomainViewModel
         op_domain_vm.single_point_layout_svgs_ready.connect(self._handle_cds_svgs)
@@ -352,7 +368,9 @@ class MainWindowViewModel(QObject):  # type: ignore[misc]
         self.status_message = "Generating visualizations for selected point..."
 
         conversion_task = PixmapConversionTask(svgs)
-        conversion_task.signals.conversion_single_finished.connect(self._handle_cds_pixmaps_converted)
+        conversion_task.signals.conversion_single_finished.connect(
+            self._handle_cds_pixmaps_converted, Qt.ConnectionType.QueuedConnection
+        )
         self._thread_pool.start(conversion_task)
 
     @pyqtSlot(list)  # type: ignore[misc]
