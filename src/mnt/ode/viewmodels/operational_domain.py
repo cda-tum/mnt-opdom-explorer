@@ -19,6 +19,7 @@ from ..models import (
     SweepDimension,
 )
 from ..services import (
+    LayoutVisualizationError,
     LayoutVisualizationService,
 )
 from ..tasks import PlotOperationalDomainTask, RunOperationalDomainTask, RunSinglePointSimulationTask
@@ -202,7 +203,9 @@ class OperationalDomainViewModel(QObject):  # type: ignore[misc]
             logger.info("Single point simulation successful. Result: %s", result)
         else:
             logger.warning("Single point simulation finished with no result and no error message.")
-        self.single_point_simulation_finished.emit(result, error_message)  # TODO(marcel): might need to emit later
+        # Emit as soon as the simulation result is final; SVG generation below is a
+        # follow-up visualization step with its own dedicated signal.
+        self.single_point_simulation_finished.emit(result, error_message)
 
         if result and result.results and self._layout_model.sidb_layout is not None:
             charge_layouts_to_plot: list[SiDBChargeLayoutType] = []
@@ -226,8 +229,9 @@ class OperationalDomainViewModel(QObject):  # type: ignore[misc]
                         thread_pool=self._thread_pool,
                     )
                     self.single_point_layout_svgs_ready.emit(svgs)
-                except Exception:
+                except LayoutVisualizationError as exc:
                     logger.exception("Error generating SVGs for single point simulation results.")
+                    self.error_occurred.emit(f"Error generating visualizations for selected point: {exc}")
             elif not error_message:
                 logger.info("No charge layouts found in single point simulation result to visualize.")
 
