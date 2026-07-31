@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 from pydantic import ValidationError
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
@@ -214,223 +215,191 @@ class SettingsViewModel(QObject):  # type: ignore[misc]
         except ValueError:
             logger.exception("Invalid operational condition value received: %s", condition_value)
 
-    def _update_sweep_dimension(self, dim_attr: str, param_name: str, value: float) -> None:
-        """Updates a specific attribute of a sweep dimension's parameter range.
+    def _get_sweep_model(self, axis: Literal["x", "y", "z"]) -> SweepDimensionModel:
+        match axis:
+            case "x":
+                return self._settings.operational_domain.x_sweep
+            case "y":
+                return self._settings.operational_domain.y_sweep
+            case "z":
+                return self._settings.operational_domain.z_sweep
 
-        Args:
-            dim_attr: The attribute name of the sweep dimension (e.g., 'x_sweep').
-            param_name: The parameter name to update (e.g., 'min_val').
-            value: The new value to set.
-        """
-        sweep_map = {
-            "x_sweep": self._settings.operational_domain.x_sweep,
-            "y_sweep": self._settings.operational_domain.y_sweep,
-            "z_sweep": self._settings.operational_domain.z_sweep,
-        }
-        sweep_dim_model = sweep_map[dim_attr]
-        param_range = sweep_dim_model.parameter_range
-        current_value = getattr(param_range, param_name)
-        needs_update = False
+    def _set_sweep_model(self, axis: Literal["x", "y", "z"], sweep_model: SweepDimensionModel) -> None:
+        match axis:
+            case "x":
+                self._settings.operational_domain.x_sweep = sweep_model
+            case "y":
+                self._settings.operational_domain.y_sweep = sweep_model
+            case "z":
+                self._settings.operational_domain.z_sweep = sweep_model
 
-        if param_name == "scale":
-            if value:
-                min_val = param_range.min_val
-                max_val = param_range.max_val
-                if min_val > 0 and max_val > 0:
-                    if param_range.scale != AxisScale.LOGARITHMIC:
-                        needs_update = True
-                        param_range.scale = AxisScale.LOGARITHMIC
-                else:
-                    self.settings_changed.emit(self._settings.model_copy(deep=True))
-                    logger.warning(
-                        "Cannot enable log scale for %s: min_val (%s) and max_val (%s) must be > 0.",
-                        dim_attr,
-                        min_val,
-                        max_val,
-                    )
-                    return
-            elif param_range.scale != AxisScale.LINEAR:
-                needs_update = True
-                param_range.scale = AxisScale.LINEAR
-        elif current_value != value:
-            needs_update = True
-            setattr(param_range, param_name, value)
+    def _set_sweep_parameter(self, axis: Literal["x", "y", "z"], param_value: str) -> None:
+        try:
+            dimension = SweepDimension(param_value)
+        except ValueError:
+            logger.exception("Invalid %s sweep parameter: %s", axis.upper(), param_value)
+            return
 
-        if needs_update:
-            try:
-                validated_sweep_model = SweepDimensionModel.model_validate(sweep_dim_model.model_dump())
-                if dim_attr == "x_sweep":
-                    self._settings.operational_domain.x_sweep = validated_sweep_model
-                elif dim_attr == "y_sweep":
-                    self._settings.operational_domain.y_sweep = validated_sweep_model
-                elif dim_attr == "z_sweep":
-                    self._settings.operational_domain.z_sweep = validated_sweep_model
-                if param_name in {"min_val", "max_val"}:
-                    pr = getattr(self._settings.operational_domain, dim_attr).parameter_range
-                    if pr.scale == AxisScale.LOGARITHMIC and (pr.min_val <= 0 or pr.max_val <= 0):
-                        pr.scale = AxisScale.LINEAR
-                self._emit_settings_changed()
-            except ValidationError:
-                logger.exception("Validation error updating sweep dimension %s.%s", dim_attr, param_name)
+        if self._get_sweep_model(axis).dimension != dimension:
+            self._set_sweep_model(axis, SweepDimensionModel(dimension=dimension, parameter_range=None))
+            self._emit_settings_changed()
+
+    @staticmethod
+    def _auto_adjust_scale(sweep_model: SweepDimensionModel, field: Literal["min_val", "max_val", "step_size"]) -> None:
+        if field in {"min_val", "max_val"}:
+            parameter_range = sweep_model.parameter_range
+            if parameter_range.scale == AxisScale.LOGARITHMIC and (
+                parameter_range.min_val <= 0 or parameter_range.max_val <= 0
+            ):
+                parameter_range.scale = AxisScale.LINEAR
+
+    def _set_sweep_scale(
+        self,
+        axis: Literal["x", "y", "z"],
+        sweep_model: SweepDimensionModel,
+        value: bool,  # noqa: FBT001
+    ) -> bool:
+        parameter_range = sweep_model.parameter_range
+        if value:
+            if parameter_range.min_val <= 0 or parameter_range.max_val <= 0:
+                self.settings_changed.emit(self._settings.model_copy(deep=True))
+                logger.warning(
+                    "Cannot enable log scale for %s_sweep: min_val (%s) and max_val (%s) must be > 0.",
+                    axis,
+                    parameter_range.min_val,
+                    parameter_range.max_val,
+                )
+                return False
+
+            if parameter_range.scale == AxisScale.LOGARITHMIC:
+                return False
+
+            parameter_range.scale = AxisScale.LOGARITHMIC
+            return True
+
+        if parameter_range.scale == AxisScale.LINEAR:
+            return False
+
+        parameter_range.scale = AxisScale.LINEAR
+        return True
+
+    @staticmethod
+    def _validate_sweep_dimension(
+        axis: Literal["x", "y", "z"],
+        field: Literal["min_val", "max_val", "step_size", "scale"],
+        sweep_model: SweepDimensionModel,
+    ) -> SweepDimensionModel | None:
+        try:
+            return SweepDimensionModel.model_validate(sweep_model.model_dump())
+        except ValidationError:
+            logger.exception("Validation error updating sweep dimension %s_sweep.%s", axis, field)
+            return None
+
+    def _set_sweep_field(
+        self,
+        axis: Literal["x", "y", "z"],
+        field: Literal["min_val", "max_val", "step_size", "scale"],
+        *,
+        value: float | bool,
+    ) -> None:
+        sweep_model = self._get_sweep_model(axis).model_copy(deep=True)
+
+        if field == "scale":
+            if not isinstance(value, bool):
+                msg = f"scale updates require bool values, received {type(value).__name__}"
+                raise TypeError(msg)
+            if not self._set_sweep_scale(axis, sweep_model, value):
+                return
+        else:
+            if isinstance(value, bool):
+                msg = f"{field} updates require float values, received bool"
+                raise TypeError(msg)
+            if getattr(sweep_model.parameter_range, field) == value:
+                return
+            setattr(sweep_model.parameter_range, field, value)
+            self._auto_adjust_scale(sweep_model, field)
+
+        validated_sweep_model = self._validate_sweep_dimension(axis, field, sweep_model)
+        if validated_sweep_model is None:
+            return
+
+        self._set_sweep_model(axis, validated_sweep_model)
+        self._emit_settings_changed()
 
     @pyqtSlot(str)  # type: ignore[misc]
     def set_x_sweep_parameter(self, param_value: str) -> None:
-        """Sets the X sweep parameter.
-
-        Args:
-            param_value: The sweep parameter as a string.
-        """
-        try:
-            dim = SweepDimension(param_value)
-
-            if self._settings.operational_domain.x_sweep.dimension != dim:
-                new_sweep_model = SweepDimensionModel(dimension=dim, parameter_range=None)
-                self._settings.operational_domain.x_sweep = new_sweep_model
-                self._emit_settings_changed()
-        except ValueError:
-            logger.exception("Invalid X sweep parameter: %s", param_value)
+        """Set the X sweep parameter."""
+        self._set_sweep_parameter("x", param_value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_x_sweep_min(self, value: float) -> None:
-        """Sets the minimum value for the X sweep.
-
-        Args:
-            value: The minimum value.
-        """
-        self._update_sweep_dimension("x_sweep", "min_val", value)
+        """Set the X sweep minimum value."""
+        self._set_sweep_field("x", "min_val", value=value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_x_sweep_max(self, value: float) -> None:
-        """Sets the maximum value for the X sweep.
-
-        Args:
-            value: The maximum value.
-        """
-        self._update_sweep_dimension("x_sweep", "max_val", value)
+        """Set the X sweep maximum value."""
+        self._set_sweep_field("x", "max_val", value=value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_x_sweep_step(self, value: float) -> None:
-        """Sets the step size for the X sweep.
-
-        Args:
-            value: The step size.
-        """
-        self._update_sweep_dimension("x_sweep", "step_size", value)
+        """Set the X sweep step size."""
+        self._set_sweep_field("x", "step_size", value=value)
 
     @pyqtSlot(bool)  # type: ignore[misc]
     def set_x_sweep_log_scale(self, value: bool) -> None:  # noqa: FBT001
-        """Sets the log scale for the X sweep.
-
-        Args:
-            value: Whether to use log scale.
-        """
-        self._update_sweep_dimension("x_sweep", "scale", value)
+        """Set whether the X sweep uses logarithmic scale."""
+        self._set_sweep_field("x", "scale", value=value)
 
     @pyqtSlot(str)  # type: ignore[misc]
     def set_y_sweep_parameter(self, param_value: str) -> None:
-        """Sets the Y sweep parameter.
-
-        Args:
-            param_value: The sweep parameter as a string.
-        """
-        try:
-            dim = SweepDimension(param_value)
-
-            if self._settings.operational_domain.y_sweep.dimension != dim:
-                new_sweep_model = SweepDimensionModel(dimension=dim, parameter_range=None)
-                self._settings.operational_domain.y_sweep = new_sweep_model
-                self._emit_settings_changed()
-        except ValueError:
-            logger.exception("Invalid Y sweep parameter: %s", param_value)
+        """Set the Y sweep parameter."""
+        self._set_sweep_parameter("y", param_value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_y_sweep_min(self, value: float) -> None:
-        """Sets the minimum value for the Y sweep.
-
-        Args:
-            value: The minimum value.
-        """
-        self._update_sweep_dimension("y_sweep", "min_val", value)
+        """Set the Y sweep minimum value."""
+        self._set_sweep_field("y", "min_val", value=value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_y_sweep_max(self, value: float) -> None:
-        """Sets the maximum value for the Y sweep.
-
-        Args:
-            value: The maximum value.
-        """
-        self._update_sweep_dimension("y_sweep", "max_val", value)
+        """Set the Y sweep maximum value."""
+        self._set_sweep_field("y", "max_val", value=value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_y_sweep_step(self, value: float) -> None:
-        """Sets the step size for the Y sweep.
-
-        Args:
-            value: The step size.
-        """
-        self._update_sweep_dimension("y_sweep", "step_size", value)
+        """Set the Y sweep step size."""
+        self._set_sweep_field("y", "step_size", value=value)
 
     @pyqtSlot(bool)  # type: ignore[misc]
     def set_y_sweep_log_scale(self, value: bool) -> None:  # noqa: FBT001
-        """Sets the log scale for the Y sweep.
-
-        Args:
-            value: Whether to use log scale.
-        """
-        self._update_sweep_dimension("y_sweep", "scale", value)
+        """Set whether the Y sweep uses logarithmic scale."""
+        self._set_sweep_field("y", "scale", value=value)
 
     @pyqtSlot(str)  # type: ignore[misc]
     def set_z_sweep_parameter(self, param_value: str) -> None:
-        """Sets the Z sweep parameter.
-
-        Args:
-            param_value: The sweep parameter as a string.
-        """
-        try:
-            dim = SweepDimension(param_value)
-
-            if self._settings.operational_domain.z_sweep.dimension != dim:
-                new_sweep_model = SweepDimensionModel(dimension=dim, parameter_range=None)
-                self._settings.operational_domain.z_sweep = new_sweep_model
-                self._emit_settings_changed()
-        except ValueError:
-            logger.exception("Invalid Z sweep parameter: %s", param_value)
+        """Set the Z sweep parameter."""
+        self._set_sweep_parameter("z", param_value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_z_sweep_min(self, value: float) -> None:
-        """Sets the minimum value for the Z sweep.
-
-        Args:
-            value: The minimum value.
-        """
-        self._update_sweep_dimension("z_sweep", "min_val", value)
+        """Set the Z sweep minimum value."""
+        self._set_sweep_field("z", "min_val", value=value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_z_sweep_max(self, value: float) -> None:
-        """Sets the maximum value for the Z sweep.
-
-        Args:
-            value: The maximum value.
-        """
-        self._update_sweep_dimension("z_sweep", "max_val", value)
+        """Set the Z sweep maximum value."""
+        self._set_sweep_field("z", "max_val", value=value)
 
     @pyqtSlot(float)  # type: ignore[misc]
     def set_z_sweep_step(self, value: float) -> None:
-        """Sets the step size for the Z sweep.
-
-        Args:
-            value: The step size.
-        """
-        self._update_sweep_dimension("z_sweep", "step_size", value)
+        """Set the Z sweep step size."""
+        self._set_sweep_field("z", "step_size", value=value)
 
     @pyqtSlot(bool)  # type: ignore[misc]
     def set_z_sweep_log_scale(self, value: bool) -> None:  # noqa: FBT001
-        """Sets the log scale for the Z sweep.
-
-        Args:
-            value: Whether to use log scale.
-        """
-        self._update_sweep_dimension("z_sweep", "scale", value)
+        """Set whether the Z sweep uses logarithmic scale."""
+        self._set_sweep_field("z", "scale", value=value)
 
     @pyqtSlot()  # type: ignore[misc]
     def request_run_simulation(self) -> None:
