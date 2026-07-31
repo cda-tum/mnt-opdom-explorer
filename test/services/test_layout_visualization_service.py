@@ -235,6 +235,29 @@ def test_create_layout_svgs_success(
     assert mock_plt["ax"].plot.call_count > 0
 
 
+def test_create_layout_svgs_ignores_qt_thread_pool(
+    mock_layout_model: LayoutModel,
+    default_visualization_options: LayoutVisualizationOptions,
+    mock_fiction_funcs: dict[str, Mock],
+) -> None:
+    """Test that the preserved thread_pool parameter is no longer used internally."""
+    # Arrange
+    mock_fiction_funcs["iter_instance"].num_input_pairs.return_value = 1
+    thread_pool = Mock()
+
+    # Act
+    svgs = LayoutVisualizationService.create_layout_svgs(
+        layout=mock_layout_model,
+        bdl_encoding=InputSignalEncoding.DISTANCE,
+        options=default_visualization_options,
+        thread_pool=thread_pool,
+    )
+
+    # Assert
+    assert len(svgs) == 2
+    thread_pool.start.assert_not_called()
+
+
 def test_create_layout_svgs_no_layout() -> None:
     """Test error when original_layout is None."""
     with pytest.raises(LayoutVisualizationError, match=r"SiDB layout cannot be None\."):
@@ -277,6 +300,28 @@ def test_create_charge_distribution_svgs_success(
     assert all(isinstance(svg, (bytes, type(None))) for svg in svgs)
     assert mock_plt["subplots"].call_count == 2
     assert mock_plt["ax"].plot.call_count > 0
+
+
+def test_create_charge_distribution_svgs_ignores_qt_thread_pool(
+    mock_layout_100: Mock,
+    mock_charge_layout_100: Mock,
+    default_visualization_options: LayoutVisualizationOptions,
+) -> None:
+    """Test that charge distribution rendering no longer dispatches QRunnable workers."""
+    # Arrange
+    thread_pool = Mock()
+
+    # Act
+    svgs = LayoutVisualizationService.create_charge_distribution_svgs(
+        original_layout=mock_layout_100,
+        charge_layouts=[mock_charge_layout_100, mock_charge_layout_100],
+        options=default_visualization_options,
+        thread_pool=thread_pool,
+    )
+
+    # Assert
+    assert len(svgs) == 2
+    thread_pool.start.assert_not_called()
 
 
 def test_create_charge_distribution_svgs_mismatched_lengths(
