@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 
@@ -433,19 +433,30 @@ def test_run_simulation_pattern_error(
     mock_bdl_iterator_main_instance = mock_bdl_iterator_cls.return_value
     mock_bdl_iterator_main_instance.num_input_pairs.return_value = 2
 
-    mock_indexed_bdl_iterator = MagicMock(name="indexed_bdl_iterator")
-    mock_bdl_iterator_main_instance.__getitem__.return_value = mock_indexed_bdl_iterator
-    mock_indexed_bdl_iterator.get_layout.side_effect = [MagicMock() for _ in range(4)]
+    mock_layouts = [MagicMock(name=f"layout_pattern_{i}") for i in range(4)]
+    mock_indexed_bdl_iterators = []
+    for i, layout in enumerate(mock_layouts):
+        mock_indexed_bdl_iterator = MagicMock(name=f"indexed_bdl_iterator_{i}")
+        mock_indexed_bdl_iterator.get_layout.return_value = layout
+        mock_indexed_bdl_iterators.append(mock_indexed_bdl_iterator)
+
+    def get_indexed_bdl_iterator(pattern_idx: int) -> MagicMock:
+        return mock_indexed_bdl_iterators[pattern_idx]
+
+    mock_bdl_iterator_main_instance.__getitem__.side_effect = get_indexed_bdl_iterator
     mock_can_pos_charge.return_value = False
     sim_error = RuntimeError("Simulation failed!")
 
-    # Use mock results with spec
-    mock_quickexact_func.side_effect = [
-        mock_sim_result_pattern_0,
-        sim_error,
-        mock_sim_result_pattern_1,
-        mock_sim_result_pattern_1,
-    ]
+    def quickexact_side_effect(layout: MagicMock, _: object) -> MagicMock:
+        if layout is mock_layouts[0]:
+            return mock_sim_result_pattern_0
+        if layout is mock_layouts[1]:
+            raise sim_error
+        if layout in {mock_layouts[2], mock_layouts[3]}:
+            return mock_sim_result_pattern_1
+        pytest.fail(f"Unexpected layout passed to quickexact: {layout!r}")
+
+    mock_quickexact_func.side_effect = quickexact_side_effect
     progress_calls = []
 
     def progress_callback(p: int, _: str) -> None:
@@ -464,6 +475,9 @@ def test_run_simulation_pattern_error(
     assert result.results[2] is mock_sim_result_pattern_1
     assert result.results[3] is mock_sim_result_pattern_1
     assert progress_calls == [25, 50, 75, 100]
+    assert mock_quickexact_func.call_count == 4
+    for layout in mock_layouts:
+        mock_quickexact_func.assert_any_call(layout, ANY)
 
     # Assert logging
     assert "Simulation failed for input pattern 1" in caplog.text
