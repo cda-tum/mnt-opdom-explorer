@@ -68,6 +68,7 @@ class Welcome(QWidget):  # type: ignore[misc]
         self._vm = view_model
         self._icon_loader = IconLoader()
         self._is_dark_mode = is_dark_mode()
+        self._is_loading = False
 
         self._init_ui()
         self._apply_styles()
@@ -249,6 +250,7 @@ class Welcome(QWidget):  # type: ignore[misc]
             message: Message to display during loading.
             progress: Progress value (0-100) or None for indeterminate.
         """
+        self._is_loading = loading
         self.browse_button.setEnabled(not loading)
         self.setAcceptDrops(not loading)
 
@@ -270,7 +272,7 @@ class Welcome(QWidget):  # type: ignore[misc]
     @pyqtSlot()  # type: ignore[misc]
     def _open_file_dialog(self) -> None:
         """Opens a file dialog to select an SQD file."""
-        if self._vm.is_loading:
+        if self._is_loading:
             logger.info("File dialog opening prevented: A file is already being processed.")
             return
 
@@ -285,7 +287,7 @@ class Welcome(QWidget):  # type: ignore[misc]
         Args:
             event: The drag enter event.
         """
-        if self._vm.is_loading:
+        if self._is_loading:
             event.ignore()
             return
 
@@ -321,7 +323,7 @@ class Welcome(QWidget):  # type: ignore[misc]
         self.drop_area_frame.setObjectName("dropAreaFrame")
         self._update_frame_style()
 
-        if self._vm.is_loading:
+        if self._is_loading:
             event.ignore()
             return
 
