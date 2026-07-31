@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
@@ -32,6 +33,9 @@ if TYPE_CHECKING:
     from ..viewmodels import OperationalDomainViewModel
 
 
+logger = logging.getLogger(__name__)
+
+
 # TODO(marcel): if reloaded, close the old plot to reduce memory usage
 class OperationalDomainView(QWidget):  # type: ignore[misc]
     """View for displaying the operational domain plot."""
@@ -56,6 +60,7 @@ class OperationalDomainView(QWidget):  # type: ignore[misc]
         self._ax: Axes | None = None
         self._highlight_dot: Artist | None = None
         self._highlight_label: Artist | None = None
+        self._is_plot_clickable = False
 
         self._init_ui()
         self._connect_signals()
@@ -167,6 +172,7 @@ class OperationalDomainView(QWidget):  # type: ignore[misc]
         self._layout.insertWidget(
             self._layout.indexOf(self._top_spacer) + 1 if self._top_spacer else 1, self._canvas, stretch=1
         )
+        self._is_plot_clickable = self._vm.is_clickable
 
         if self._canvas is not None:
             self._canvas.button_press_cid = self._canvas.mpl_connect("button_press_event", self._handle_canvas_click)
@@ -179,14 +185,14 @@ class OperationalDomainView(QWidget):  # type: ignore[misc]
                 self._highlight_dot.remove()
                 changed = True
             except ValueError:  # Already removed or not in axes
-                pass
+                logger.debug("Skipping removal of highlight dot because it is already detached from the axes.")
             self._highlight_dot = None
         if self._highlight_label:
             try:
                 self._highlight_label.remove()
                 changed = True
             except ValueError:  # Already removed or not in axes
-                pass
+                logger.debug("Skipping removal of highlight label because it is already detached from the axes.")
             self._highlight_label = None
 
         if changed and self._canvas is not None and self._ax is not None:
@@ -229,7 +235,7 @@ class OperationalDomainView(QWidget):  # type: ignore[misc]
         """Internal handler for matplotlib canvas click, delegates to ViewModel."""
         if event.inaxes == self._ax and self._ax is not None:
             # Delegate clickability check to ViewModel (removes 3D detection business logic from View)
-            if not self._vm.is_clickable:
+            if not self._is_plot_clickable:
                 return
 
             # Extract coordinates and delegate to ViewModel
