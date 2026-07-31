@@ -7,8 +7,6 @@ from PyQt6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QStatusBar, QWidg
 
 from ..theme import (
     BUTTON_BG_COLOR,
-    BUTTON_TEXT_COLOR,
-    PROGRESS_BAR_CHUNK_COLOR,
     get_theme_colors,
 )
 
@@ -57,13 +55,10 @@ class StatusBarWidget(QStatusBar):  # type: ignore[misc]
     def _apply_styles(self) -> None:
         """Applies the application theme to the status bar and its widgets."""
         theme_colors = get_theme_colors()
-        theme_colors["background_secondary"].name()
         border_color = theme_colors["border_primary"].name()
         text_color = theme_colors["text_primary"].name()
         progress_bar_bg_color = theme_colors["background_tertiary"].name()
-        PROGRESS_BAR_CHUNK_COLOR.name()
         accent_blue = BUTTON_BG_COLOR.name()
-        BUTTON_TEXT_COLOR.name()
 
         self.setStyleSheet(f"""
             QStatusBar {{
