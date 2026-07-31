@@ -71,14 +71,17 @@ class LoadFileTask(QRunnable):  # type: ignore[misc]
         error_message_result: str | None = None
         try:
             logger.info("LoadFileTask: Starting to load %s", self.file_path)
+            # SQDFileService is expected to translate load/parsing failures into LayoutLoadError.
             layout_model_result = self.sqd_file_service.load_layout(Path(self.file_path))
             logger.info("LoadFileTask: Successfully loaded %s", self.file_path)
         except LayoutLoadError as e:
             logger.exception("LoadFileTask: LayoutLoadError for %s", self.file_path)
             error_message_result = str(e)
-        except Exception:
+        except Exception as e:
+            # Catch-all: this worker runs on a background thread; uncaught exceptions can
+            # otherwise disappear silently, so log the traceback and surface the failure.
             logger.exception("LoadFileTask: Unexpected error loading %s", self.file_path)
-            error_message_result = "An unexpected error occurred during file loading."
+            error_message_result = f"An unexpected error occurred during file loading: {e}"
         finally:
             self.signals.finished.emit(layout_model_result, self.file_path, error_message_result)
 
@@ -135,6 +138,8 @@ class GenerateLayoutPlotsTask(QRunnable):  # type: ignore[misc]
                 raise LayoutVisualizationError(msg)  # noqa: TRY301
 
             logger.info("GenerateLayoutPlotsTask: Generating SVGs for distance-encoded layouts...")
+            # LayoutVisualizationService is expected to wrap visualization failures in
+            # LayoutVisualizationError for the UI layer.
             distance_svgs = self.layout_viz_service.create_layout_svgs(
                 layout=self.layout_model,
                 bdl_encoding=InputSignalEncoding.DISTANCE,
@@ -154,9 +159,11 @@ class GenerateLayoutPlotsTask(QRunnable):  # type: ignore[misc]
         except LayoutVisualizationError as e:
             logger.exception("GenerateLayoutPlotsTask: LayoutVisualizationError occurred.")
             error_message = str(e)
-        except Exception:
+        except Exception as e:
+            # Catch-all: this worker runs on a background thread; uncaught exceptions can
+            # otherwise disappear silently, so log the traceback and surface the failure.
             logger.exception("GenerateLayoutPlotsTask: Unexpected error during SVG generation.")
-            error_message = "An unexpected error occurred during plot generation."
+            error_message = f"An unexpected error occurred during plot generation: {e}"
         finally:
             self.signals.finished.emit(distance_svgs, presence_svgs, error_message)
 
@@ -313,6 +320,7 @@ class RunSinglePointSimulationTask(QRunnable):  # type: ignore[misc]
         try:
             logger.info("RunSinglePointSimulationTask: Starting single point simulation...")
             logger.info("Running single point simulation for parameters: %s", self._parameter_point)
+            # SimulationService is expected to normalize simulation failures into SimulationError.
             result = SimulationService.run_simulation_at_point(
                 self._layout_model,
                 self._settings,
@@ -325,5 +333,7 @@ class RunSinglePointSimulationTask(QRunnable):  # type: ignore[misc]
             logger.exception("RunSinglePointSimulationTask: SimulationError during single point simulation.")
             self.signals.finished.emit(None, str(e))
         except Exception as e:
+            # Catch-all: this worker runs on a background thread; uncaught exceptions can
+            # otherwise disappear silently, so log the traceback and surface the failure.
             logger.exception("RunSinglePointSimulationTask: Unexpected error during single point simulation.")
             self.signals.finished.emit(None, f"Unexpected error: {e}")
