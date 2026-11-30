@@ -48,7 +48,7 @@ Issues = "https://github.com/cda-tum/mnt-opdom-explorer/issues"
 Discussions = "https://github.com/cda-tum/mnt-opdom-explorer/discussions"
 
 [build-system]
-requires = ["setuptools>=80", "setuptools-scm>=9"]
+requires = ["setuptools>=84.1.0", "setuptools-scm>=9"]
 build-backend = "setuptools.build_meta"
 
 # Map the child package explicitly. mnt.pyfiction provides mnt/__init__.py,
