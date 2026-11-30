@@ -1,45 +1,70 @@
 name: CI
-
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
-      - mvvm
   merge_group:
   workflow_dispatch:
 
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  tests:
+    name: Python
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    permissions:
+      contents: read
+    with:
+      runs-on: ${{ matrix.os }}
+      apt-packages: libegl1 libgl1 libxkbcommon0
+      use-sccache-gha: false
+      sessions: '["tests", "minimums", "freethreaded"]'
+      draft-sessions: '["tests-3.15", "freethreaded-3.15t"]'
 
-    name: 🐍 CI on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+  coverage:
+    needs: tests
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    permissions:
+      contents: read
+      id-token: write
 
+  packaging:
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-build.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    permissions:
+      contents: read
+
+  docs:
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-docs.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv run --locked nox -s lint
 
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v5
+  required:
+    name: Required checks
+    if: always()
+    needs: [tests, coverage, packaging, docs, lint]
+    runs-on: ubuntu-slim
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
-          enable-cache: true
-
-      - name: Install Linux Qt runtime libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
-
-      - name: Install supported Python versions
-        run: uv python install 3.10 3.11 3.12 3.13
-
-      - name: 🐍 Test
-        run: uvx nox -s tests --verbose
+          jobs: ${{ toJSON(needs) }}

@@ -7,32 +7,35 @@ authors = [
     { name = "Jan Drewniok", email = "jan.drewniok@tum.de" }
 ]
 keywords = ["MNT", "field-coupled nanocomputing", "silicon dangling-bonds", "logic", "physical simulation", "design automation", "operational domain", "GUI", "PyQt", "SiQAD"]
-license = { file = "LICENSE.md" }
+license = "LicenseRef-Prosperity-3.0.0"
+license-files = ["LICENSE.md"]
 classifiers = [
     "Development Status :: 1 - Planning",
     "Intended Audience :: Science/Research",
-    "License :: Other/Proprietary License",
     "Natural Language :: English",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
     "Typing :: Typed",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "PyQt6==6.8.1",
-    "pydantic==2.9.0",
-    "qtawesome==1.4.0",
-    "mnt.pyfiction==0.6.11",
-    "matplotlib==3.10.1",
-    "numpy==2.2.5",
+    "PyQt6>=6.12.1,<7",
+    "pydantic>=2.12,<3",
+    "qtawesome>=1.4.2",
+    "mnt.pyfiction>=0.8.0,<0.9",
+    "matplotlib>=3.11.2",
+    "numpy>=2.2.5",
+    "numpy>=2.3.2; python_version >= '3.14'",
+    "numpy>=2.5.2; python_version >= '3.15'",
 ]
 dynamic = ["version"]
 
@@ -72,16 +75,14 @@ git-only = [
 ]
 
 
-[tool.pytest.ini_options]
-minversion = "7.2"
+[tool.pytest]
+minversion = "9.0"
+strict = true
 addopts = [
     "-ra", # Show extra test summary info for (s)skipped, (X)failed, (x)passed
-    "--strict-markers",
-    "--strict-config",
     "--showlocals",
 ]
-xfail_strict = true
-log_cli_level = "info"
+log_level = "INFO"
 testpaths = ["test"]
 qt_api = "pyqt6"
 
@@ -99,7 +100,7 @@ report.exclude_also = [
     'def __repr__', # Often trivial
     'def __str__', # Often trivial
 ]
-# report.fail_under = 80
+report.show_missing = true
 
 
 
@@ -125,9 +126,8 @@ ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120
-namespace-packages = ["mnt"]
+namespace-packages = ["src/mnt"]
 preview = true
-unsafe-fixes = true
 
 [tool.ruff.lint]
 extend-select = [
@@ -170,25 +170,22 @@ default.extend-ignore-re = [
 wille = "wille"
 
 [tool.uv]
-required-version = ">=0.5.20"
-
-[tool.uv.sources]
-mnt-ode = { workspace = true }
-
+required-version = ">=0.11"
 
 [dependency-groups]
-build = [
-    "setuptools>=80",
-    "setuptools-scm>=9",
-]
 test = [
-    "nox>=2024.10.9",
-    "pytest>=8.3.3",
-    "pytest-console-scripts>=1.4.1",
-    "pytest-cov>=6",
-    "pytest-qt>=4.0.0",
+    "pytest>=9",
+    "pytest-cov>=7.1",
+    "pytest-qt>=4.5",
+]
+docs = [
+    "furo>=2024.8.6",
+    "myst-parser>=4",
+    "sphinx>=8.2",
 ]
 dev = [
-    { include-group = "build" },
     { include-group = "test" },
+    "mypy>=1.14",
+    "nox>=2026.10.20",
+    "prek>=0.4",
 ]
