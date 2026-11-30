@@ -57,8 +57,16 @@ def minimums(session: nox.Session) -> None:
     """Exercise direct dependency lower bounds on the oldest supported Python."""
     test_tools = Path(session.create_tmp()) / "test-requirements.txt"
     session.run(
-        "uv", "export", "--locked", "--only-group", "test", "--no-hashes", "--output-file", str(test_tools),
-        "--quiet", external=True,
+        "uv",
+        "export",
+        "--locked",
+        "--only-group",
+        "test",
+        "--no-hashes",
+        "--output-file",
+        str(test_tools),
+        "--quiet",
+        external=True,
     )
     session.install(".", "--resolution=lowest-direct", "--reinstall-package", "mnt-ode", "-r", str(test_tools))
     session.run("pytest", *session.posargs, env={"QT_QPA_PLATFORM": "offscreen"})
@@ -68,7 +76,12 @@ def minimums(session: nox.Session) -> None:
 def docs(session: nox.Session) -> None:
     """Build the user guide and fail on Sphinx warnings and missing references."""
     session.run(
-        "uv", "sync", "--locked", "--only-group", "docs",
-        env={"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}, external=True,
+        "uv",
+        "sync",
+        "--locked",
+        "--only-group",
+        "docs",
+        env={"UV_PROJECT_ENVIRONMENT": session.virtualenv.location},
+        external=True,
     )
     session.run("sphinx-build", "-n", "-W", "--keep-going", "-b", "html", "docs", "docs/_build/html", *session.posargs)

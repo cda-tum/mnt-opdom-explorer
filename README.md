@@ -10,7 +10,7 @@ The Operational Domain Explorer is a desktop application for answering that ques
 
 ## Run your first simulation
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands in a desktop session.
+Use standard CPython 3.11–3.15 on Linux (x86-64 or ARM64), macOS (Apple Silicon), or Windows (x86-64). Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands in a desktop session.
 
 ```sh
 git clone https://github.com/cda-tum/mnt-opdom-explorer.git
@@ -32,7 +32,13 @@ From a checkout, run the tests on your current Python version.
 uv run --locked --group test pytest
 ```
 
-On a headless Linux machine, set `QT_QPA_PLATFORM=offscreen` before running tests. To build the user guide locally, run `uvx nox -s docs` and open `docs/_build/html/index.html`.
+On a headless Linux machine, set `QT_QPA_PLATFORM=offscreen` before running tests. Run `uv run nox -s tests` for the supported Python versions, `uv run nox -s lint` for pre-commit checks, or `uv run nox -s docs` to build the user guide in `docs/_build/html/`.
+
+CI also installs and checks the application wheel on free-threaded CPython 3.13t–3.15t. Running the GUI there requires free-threaded wheels for PyQt6 and mnt.pyfiction. The full tests run automatically when both locked packages supply compatible wheels.
+
+## Releases
+
+Publish a GitHub Release from a version tag such as `v1.2.3`. The CD workflow builds the wheel from the source distribution, launches the installed application on all four runner platforms, and publishes both artifacts using PyPI Trusted Publishing. The publisher for `mnt-ode` must identify the GitHub repository `cda-tum/mnt-opdom-explorer`, workflow `cd.yml`, and environment `pypi`.
 
 ## Citation and acknowledgements
 

@@ -19,10 +19,3 @@ coverage:
         base: auto
         target: 95%
         threshold: 0.5%
-parsers:
-  gcov:
-    branch_detection:
-      conditional: true
-      loop: true
-      macro: false
-      method: false

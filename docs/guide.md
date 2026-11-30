@@ -14,11 +14,11 @@ For the example, use the default **QuickExact** simulation engine and **Grid Sea
 
 The default ranges span 1 to 10 on both axes. With a step of 0.5, the simulator evaluates 19 × 19 parameter combinations. Smaller steps give finer detail and take more time. Choose among the following physical parameters.
 
-| Parameter | Meaning |
-| --- | --- |
-| εᵣ | Relative permittivity of the material |
-| λTF | Thomas–Fermi screening length, in nanometres |
-| μ₋ | Energy difference between the Fermi level and the neutral-to-negative charge transition, in electronvolts |
+| Parameter | Meaning                                                                                                   |
+| --------- | --------------------------------------------------------------------------------------------------------- |
+| εᵣ        | Relative permittivity of the material                                                                     |
+| λTF       | Thomas–Fermi screening length, in nanometres                                                              |
+| μ₋        | Energy difference between the Fermi level and the neutral-to-negative charge transition, in electronvolts |
 
 The **Physical Simulation** section supplies the values for parameters held fixed during a sweep. Set Z to the third parameter to see a three-dimensional domain.
 
@@ -38,11 +38,11 @@ In the layout, teal SiDBs carry a negative charge, gray SiDBs are neutral, and r
 
 Select **Run Another Simulation** to return to the settings for the same layout.
 
-| Method | When to use it |
-| --- | --- |
-| Grid Search | Evaluate every point on the configured grid, including isolated operational regions. |
+| Method          | When to use it                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| Grid Search     | Evaluate every point on the configured grid, including isolated operational regions.          |
 | Random Sampling | Explore a large grid with a fixed number of samples. Small operational regions can be missed. |
-| Flood Fill | Expand from random operational seeds to map the connected regions they reach. |
-| Contour Tracing | Trace the boundaries of regions reached by random seeds in a two-dimensional sweep. |
+| Flood Fill      | Expand from random operational seeds to map the connected regions they reach.                 |
+| Contour Tracing | Trace the boundaries of regions reached by random seeds in a two-dimensional sweep.           |
 
 For a fuller account of the algorithms, see the [operational domain paper](https://doi.org/10.1145/3611315.3633246).

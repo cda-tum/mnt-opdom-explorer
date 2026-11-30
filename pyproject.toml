@@ -10,7 +10,6 @@ keywords = ["MNT", "field-coupled nanocomputing", "silicon dangling-bonds", "log
 license = "LicenseRef-Prosperity-3.0.0"
 license-files = ["LICENSE.md"]
 classifiers = [
-    "Development Status :: 1 - Planning",
     "Intended Audience :: Science/Research",
     "Natural Language :: English",
     "Operating System :: MacOS",
@@ -39,7 +38,6 @@ dependencies = [
 ]
 dynamic = ["version"]
 
-
 [project.gui-scripts]
 mnt-ode = "mnt.ode.app:run_app"
 
@@ -48,8 +46,6 @@ Repository = "https://github.com/cda-tum/mnt-opdom-explorer"
 Homepage = "https://www.cda.cit.tum.de/research/nanotech/"
 Issues = "https://github.com/cda-tum/mnt-opdom-explorer/issues"
 Discussions = "https://github.com/cda-tum/mnt-opdom-explorer/discussions"
-
-
 
 [build-system]
 requires = ["setuptools>=80", "setuptools-scm>=9"]
@@ -67,14 +63,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools_scm]
 version_file = "src/mnt/ode/_version.py"
 
-
-[tool.check-sdist]
-git-only = [
-    "docs/*",
-    "test/*",
-]
-
-
 [tool.pytest]
 minversion = "9.0"
 strict = true
@@ -86,9 +74,11 @@ log_level = "INFO"
 testpaths = ["test"]
 qt_api = "pyqt6"
 
-
 [tool.coverage]
 run.source = ["mnt.ode"]
+# Nox tests installed wheels. Map each environment back to the repository for coverage uploads.
+paths.source = ["src/mnt/ode", "*/mnt/ode"]
+run.omit = ["*/_version.py"]
 run.parallel = true
 run.patch = ["subprocess"]
 report.exclude_also = [
@@ -102,20 +92,15 @@ report.exclude_also = [
 ]
 report.show_missing = true
 
-
-
 [tool.mypy]
 files = ["src/mnt/ode", "test", "noxfile.py"]
 mypy_path = ["$MYPY_CONFIG_FILE_DIR/src"]
 warn_unused_configs = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 strict = true
-# disallow_untyped_defs = false
 explicit_package_bases = true
 warn_unreachable = true
-plugins = [
-  "pydantic.mypy"
-]
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = [
@@ -127,12 +112,9 @@ ignore_missing_imports = true
 [tool.ruff]
 line-length = 120
 namespace-packages = ["src/mnt"]
-preview = true
 
 [tool.ruff.lint]
-extend-select = [
-    "ALL"
-]
+select = ["ALL"]
 ignore = [
     "C90", # <...> too complex
     "COM812", # Conflicts with formatter
@@ -146,11 +128,13 @@ ignore = [
     "TD003",  # Missing issue link for this TODO
     "FIX002" # Line contains TODO, consider resolving the issue
 ]
+isort.known-first-party = ["mnt"]
 isort.required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.lint.per-file-ignores]
 "test/**" = ["T20", "INP001", "SLF001"]
 "docs/**" = ["T20", "INP001"]
+"scripts/*.py" = ["INP001"]
 "noxfile.py" = ["T20", "TID251"]
 "*.ipynb" = [
     "D", # pydocstyle
@@ -185,7 +169,6 @@ docs = [
 ]
 dev = [
     { include-group = "test" },
-    "mypy>=1.14",
     "nox>=2026.10.20",
     "prek>=0.4",
 ]
