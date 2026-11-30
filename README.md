@@ -1,5 +1,5 @@
 ![OS](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square)
-[![Python](https://img.shields.io/badge/Python-%20%203.10%20|%203.11%20|%203.12%20|%203.13-blue?logo=python&style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/actions)
+[![Python](https://img.shields.io/badge/Python-%20%203.11%20|%203.12%20|%203.13-blue?logo=python&style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/actions)
 [![CI](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?style=flat-square&logo=github&label=CI)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/codecov/c/github/cda-tum/mnt-opdom-explorer?label=Coverage&logo=codecov&style=flat-square)](https://codecov.io/gh/cda-tum/mnt-opdom-explorer)
 [![License](https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?label=License&style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE)
@@ -40,8 +40,8 @@ physical simulations—one for each possible input pattern of _L_.
 First, clone the repository to your local machine using Git:
 
 ```bash
-git clone https://github.com/cda-tum/opdom-explore.git
-cd opdom-explore
+git clone https://github.com/cda-tum/mnt-opdom-explorer.git
+cd mnt-opdom-explorer
 ```
 
 ### 🖥️ Step 2: Running the Application
@@ -55,17 +55,18 @@ pip install uv
 Second, to start the _Operational Domain Explorer_, run the application as follows:
 
 ```bash
-cd src/mnt/opdom_explorer/
-uv run main.py
+uv run --locked mnt-ode
 ```
 
 ### ✅ Step 3: Running Tests
 
-1. Run the tests:
+Run the tests on the current Python version.
 
-   ```bash
-   uvx nox -s tests --verbose
-   ```
+```bash
+uv run --locked --group test pytest
+```
+
+Use `uvx nox -s tests` to run the suite on Python 3.11 through 3.13. On headless Linux, set `QT_QPA_PLATFORM=offscreen`.
 
 ### 🌌 Step 4: How to explore your first Operational Domain
 
@@ -84,7 +85,7 @@ uv run main.py
    The _Operational Domain Explorer_ offers a wide range of parameters and settings to simulate operational domains for various scenarios. This step is divided into three sections: _Physical Simulation_, _Gate Function_, and _Operational Domain_.
 
    - **Physical Simulation**: Select a simulation engine. Currently, [_ExGS_](https://fiction.readthedocs.io/en/latest/algorithms/sidb_simulation.html#exhaustive-ground-state-simulation), [_QuickSim_](https://fiction.readthedocs.io/en/latest/algorithms/sidb_simulation.html#exhaustive-ground-state-simulation), and [_QuickExact_](https://fiction.readthedocs.io/en/latest/algorithms/sidb_simulation.html#exhaustive-ground-state-simulation) are available, with faster simulators in development.
-   - **Gate Function**: Specify the Boolean function the gate is intended to implement. Supported functions include AND, OR, NAND, NOR, XOR, and XNOR, with more to be added soon.
+   - **Gate Function**: Check the selected Boolean function before running the simulation. The explorer recognizes AND, OR, NAND, NOR, XOR, and XNOR in filenames such as `or_gate.sqd` and defaults to AND when it finds no match. You can override the selection.
    - **Operational Domain**: Define how the operational domain is simulated. Choose from _Grid Search_, _Random Sampling_, _Flood Fill_, or _Contour Tracing_ algorithms. Additionally, set the dimensions, range, and resolution of the operational domain. You can also configure whether to tolerate or reject kinks in the operational domain.
 
    You can hover over the help icons to get more information.
@@ -93,9 +94,11 @@ uv run main.py
    Once the settings are configured, start the operational domain simulation. Note that simulation time can vary depending on the simulation engine, reconstruction algorithm, resolution, etc. High-effort simulation may take several minutes, whereas lower resolutions can be explored almost instantaneously. After the simulation is finished, the settings widget is replaced with a visual representation of the operational domain.
 
 4. **🔍 Analyze the Results:**
-   Analyze the operational domain by clicking the plot to gain insights into charge distribution at any parameter point and understand why the gate is operational or not. Blue, gray, and red represent negatively, neutrally, and positively charged SiDBs, respectively. Use the slider below the layout plot to explore the charge distribution for different input patterns. Note that if the gate is inoperable for any input pattern, it is considered inoperable overall. To aid in the analysis, the output binary-dot logic (BDL) pair is framed with a green or red rectangle to represent operational or non-operational behavior, respectively. In addition, if the gate is non-operational due to the presence of kinks, a red `⚡` symbol is displayed.
+   Click the 2D plot to inspect charge distributions at the nearest point on the configured sweep grid. The highlighted coordinates are the values used for the point simulation. Blue, gray, and red represent negatively, neutrally, and positively charged SiDBs, respectively. Use the slider below the layout plot to explore the charge distribution for different input patterns. Note that if the gate is inoperable for any input pattern, it is considered inoperable overall. To aid in the analysis, the output binary-dot logic (BDL) pair is framed with a green or red rectangle to represent operational or non-operational behavior, respectively. In addition, if the gate is non-operational due to the presence of kinks, a red `⚡` symbol is displayed.
 
 ## 🤝 **Contributing**
+
+The application entry point composes the Qt views, view models and simulation services. Views display state and forward user actions. View models own the current layout, settings and simulation session. Native simulations run in a child process so the window stays responsive during a sweep. Leaving the results page stops that calculation.
 
 If you're interested in contributing, feel free to fork the repository and submit pull requests. Make sure to follow the coding guidelines and run tests before submitting your PR.
 
