@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<siqad>
+  <!-- SiQAD OR gate geometry from fiction/test/python/resources/siqad_or_gate.sqd. -->
+  <layers>
+    <layer_prop>
+      <name>Lattice</name>
+      <type>Lattice</type>
+      <lat_vec>
+        <a1 x="3.84" y="0"/><a2 x="0" y="7.68"/>
+        <N>2</N><b1 x="0" y="0"/><b2 x="0" y="2.25"/>
+      </lat_vec>
+    </layer_prop>
+  </layers>
+  <design>
+    <layer type="DB">
+      <dbdot><latcoord n="4" m="2" l="0"/></dbdot>
+      <dbdot><latcoord n="6" m="3" l="0"/></dbdot>
+      <dbdot><latcoord n="10" m="3" l="0"/></dbdot>
+      <dbdot><latcoord n="12" m="2" l="0"/></dbdot>
+      <dbdot><latcoord n="8" m="5" l="0"/><type>output</type></dbdot>
+      <dbdot><latcoord n="8" m="6" l="1"/><type>output</type></dbdot>
+      <dbdot><latcoord n="8" m="8" l="1"/></dbdot>
+      <dbdot><latcoord n="0" m="0" l="0"/><type>input</type></dbdot>
+      <dbdot><latcoord n="2" m="1" l="0"/><type>input</type></dbdot>
+      <dbdot><latcoord n="14" m="1" l="0"/><type>input</type></dbdot>
+      <dbdot><latcoord n="16" m="0" l="0"/><type>input</type></dbdot>
+    </layer>
+  </design>
+</siqad>
