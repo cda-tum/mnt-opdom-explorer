@@ -657,7 +657,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 build = [
-    { name = "setuptools", specifier = ">=80" },
+    { name = "setuptools", specifier = ">=84.1.0" },
     { name = "setuptools-scm", specifier = ">=9" },
 ]
 dev = [
@@ -666,7 +666,7 @@ dev = [
     { name = "pytest-console-scripts", specifier = ">=1.4.1" },
     { name = "pytest-cov", specifier = ">=6" },
     { name = "pytest-qt", specifier = ">=4.0.0" },
-    { name = "setuptools", specifier = ">=80" },
+    { name = "setuptools", specifier = ">=84.1.0" },
     { name = "setuptools-scm", specifier = ">=9" },
 ]
 test = [
