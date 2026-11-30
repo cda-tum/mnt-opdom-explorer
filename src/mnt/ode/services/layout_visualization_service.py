@@ -13,9 +13,7 @@ from matplotlib.patches import Rectangle
 from mnt.pyfiction import (
     bdl_input_iterator_100,
     bdl_input_iterator_111,
-    bdl_input_iterator_params,
     detect_bdl_pairs,
-    input_bdl_configuration,
     offset_coordinate,
     operational_status,
     sidb_100_lattice,
@@ -33,6 +31,7 @@ from ..models import (
     SiDBChargeLayoutType,
     SiDBLayoutType,
 )
+from .gate_specification import input_iterator_params
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -103,14 +102,9 @@ class LayoutVisualizationService:
         if original is None:
             msg = "SiDB layout cannot be None."
             raise LayoutVisualizationError(msg)
-        params = bdl_input_iterator_params()
-        params.input_bdl_config = (
-            input_bdl_configuration.PERTURBER_DISTANCE_ENCODED
-            if encoding == InputSignalEncoding.DISTANCE
-            else input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
-        )
         opts = options or LayoutVisualizationOptions()
         try:
+            params = input_iterator_params(original, encoding)
             if isinstance(original, sidb_100_lattice):
                 iterator = bdl_input_iterator_100(original, params)
             elif isinstance(original, sidb_111_lattice):
@@ -187,17 +181,7 @@ class LayoutVisualizationService:
         opts = options or LayoutVisualizationOptions()
         num_input_pairs = 0
         try:
-            temp_bdl_params = bdl_input_iterator_params()
-            if isinstance(original_layout, sidb_100_lattice):
-                temp_iterator = bdl_input_iterator_100(original_layout, temp_bdl_params)
-                num_input_pairs = temp_iterator.num_input_pairs()
-            elif isinstance(original_layout, sidb_111_lattice):
-                temp_iterator = bdl_input_iterator_111(original_layout, temp_bdl_params)
-                num_input_pairs = temp_iterator.num_input_pairs()
-            else:
-                # Handle case where original_layout might be None or invalid type
-                msg = "Unsupported layout type for determining input pairs."
-                raise LayoutVisualizationError(msg)  # noqa: TRY301
+            num_input_pairs = len(detect_bdl_pairs(original_layout, sidb_technology.cell_type.INPUT))
         except Exception:
             logger.exception("Could not determine number of input pairs from original layout for labeling.")
 

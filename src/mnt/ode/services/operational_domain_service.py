@@ -6,7 +6,6 @@ import logging
 from typing import TYPE_CHECKING
 
 from mnt.pyfiction import (
-    bdl_input_iterator_params,
     critical_temperature_domain_contour_tracing,
     critical_temperature_domain_flood_fill,
     critical_temperature_domain_grid_search,
@@ -30,7 +29,7 @@ from ..models import (
     SiDBLayoutType,
     SweepDimension,
 )
-from .gate_specification import gate_specification
+from .gate_specification import gate_specification, input_iterator_params
 
 if TYPE_CHECKING:
     from mnt.ode.models import LayoutModel
@@ -83,13 +82,7 @@ class OperationalDomainService:
             sim_params.lambda_tf = phys_sim_settings.lambda_tf
 
             # 2. Configure BDL Input Parameters
-            bdl_input_params = bdl_input_iterator_params()
-            bdl_input_params.input_bdl_config = SettingsToSymbols.BDL_ENCODING_MAP.get(
-                gate_func_settings.input_signal_encoding
-            )
-            if bdl_input_params.input_bdl_config is None:
-                msg = f"Invalid BDL input encoding: {gate_func_settings.input_signal_encoding}"
-                raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
+            bdl_input_params = input_iterator_params(lyt, gate_func_settings.input_signal_encoding)
 
             # 3. Configure Operationality Parameters
             is_op_params = is_operational_params()

@@ -10,10 +10,8 @@ from mnt.pyfiction import (
     automatic_base_number_detection,
     bdl_input_iterator_100,
     bdl_input_iterator_111,
-    bdl_input_iterator_params,
     can_positive_charges_occur,
     exhaustive_ground_state_simulation,
-    input_bdl_configuration,
     is_operational_params,
     kink_induced_non_operational_input_patterns,
     operational_input_patterns,
@@ -29,7 +27,6 @@ from mnt.pyfiction import (
 
 from ..models import (
     ApplicationSettingsModel,
-    InputSignalEncoding,
     LayoutModel,
     OperationalCondition,
     SettingsToSymbols,
@@ -40,7 +37,7 @@ from ..models import (
     SinglePointResult,
     SweepDimension,
 )
-from .gate_specification import gate_specification
+from .gate_specification import gate_specification, input_iterator_params
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -96,6 +93,7 @@ class SimulationService:
 
         try:
             target = gate_specification(layout_model.sidb_layout, settings.gate_function.boolean_function)
+            bdl_params = input_iterator_params(layout_model.sidb_layout, settings.gate_function.input_signal_encoding)
         except ValueError as exc:
             raise SimulationError(str(exc)) from exc
 
@@ -115,13 +113,6 @@ class SimulationService:
         positive_charges = can_positive_charges_occur(layout_model.sidb_layout, sim_params)
         if positive_charges:
             logger.warning("Positive charges may occur for parameter point: %s", parameter_point)
-
-        # 3. Configure BDL Iterator
-        bdl_params = bdl_input_iterator_params()
-        if settings.gate_function.input_signal_encoding == InputSignalEncoding.DISTANCE:
-            bdl_params.input_bdl_config = input_bdl_configuration.PERTURBER_DISTANCE_ENCODED
-        else:
-            bdl_params.input_bdl_config = input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
 
         # Instantiate iterator to get num_input_pairs.
         iterator_instance = bdl_iterator_type(layout_model.sidb_layout, bdl_params)

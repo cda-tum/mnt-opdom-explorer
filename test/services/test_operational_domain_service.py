@@ -150,7 +150,6 @@ def mock_fiction_classes() -> Iterator[dict[str, Mock]]:
     """
     with (
         patch(f"{MODULE_PATH}.sidb_simulation_parameters") as mock_sim_params,
-        patch(f"{MODULE_PATH}.bdl_input_iterator_params") as mock_bdl_params,
         patch(f"{MODULE_PATH}.is_operational_params") as mock_is_op_params,
         patch(f"{MODULE_PATH}.operational_domain_params") as mock_op_domain_params,
         patch(f"{MODULE_PATH}.operational_domain_value_range") as mock_op_val_range_cls,
@@ -172,7 +171,6 @@ def mock_fiction_classes() -> Iterator[dict[str, Mock]]:
 
         yield {
             "sim_params": mock_sim_params,
-            "bdl_params": mock_bdl_params,
             "is_op_params": mock_is_op_params,
             "op_domain_params": mock_op_domain_params,
             "op_val_range": mock_op_val_range_cls,
