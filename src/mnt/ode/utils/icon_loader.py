@@ -59,11 +59,11 @@ class IconLoader:
         # Prepend mdi6 prefix if not already present
         qta_name = icon_name if icon_name.startswith("mdi6.") else f"mdi6.{icon_name}"
         try:
-            # Pass object type kwargs, qtawesome handles specifics internally
-            return qta.icon(qta_name, color=final_color, **kwargs)
+            icon: QIcon = qta.icon(qta_name, color=final_color, **kwargs)
         except Exception:
             logger.exception("Failed to load qtawesome icon: %s", qta_name)
             return QIcon()
+        return icon
 
     @staticmethod
     def svg_to_icon(svg_path: Path, size: tuple[int, int] = (128, 128)) -> QIcon:

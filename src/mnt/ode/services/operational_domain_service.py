@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 from mnt.pyfiction import (
     bdl_input_iterator_params,
-    dynamic_truth_table,
     is_operational_params,
     operational_domain,
     operational_domain_contour_tracing,
@@ -28,6 +27,7 @@ from ..models import (
     SiDBLayoutType,
     SweepDimension,
 )
+from .gate_specification import gate_specification
 
 if TYPE_CHECKING:
     from mnt.ode.models import LayoutModel
@@ -46,7 +46,7 @@ class OperationalDomainService:
     def calculate_operational_domain(
         layout_model: LayoutModel,
         settings: ApplicationSettingsModel,
-    ) -> OperationalDomainResultModel | None:
+    ) -> OperationalDomainResultModel:
         """Calculates the operational domain for the given layout and settings.
 
         Args:
@@ -55,7 +55,7 @@ class OperationalDomainService:
 
         Returns:
             An OperationalDomainResultModel containing the pyfiction.operational_domain
-            object if successful, otherwise None.
+            object.
 
         Raises:
             OperationalDomainError: If configuration is invalid or calculation fails.
@@ -128,11 +128,7 @@ class OperationalDomainService:
             op_domain_params.sweep_dimensions = sweep_dimensions
 
             # 6. Get Target Boolean Function (Truth Table)
-            tt_func = SettingsToSymbols.BOOLEAN_FUNC_MAP.get(gate_func_settings.boolean_function)
-            if tt_func is None:
-                msg = f"Unsupported Boolean function: {gate_func_settings.boolean_function}"
-                raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
-            target_tts: list[dynamic_truth_table] = [tt_func()]
+            target_tts = gate_specification(lyt, gate_func_settings.boolean_function)
 
             # 7. Select and Run Algorithm
             algo = op_dom_settings.algorithm
@@ -165,10 +161,11 @@ class OperationalDomainService:
                 f"{op_domain_stats.num_simulator_invocations} simulation engine calls."
             )
             logger.info(msg)
+            result = OperationalDomainResultModel(op_domain=op_domain_result)
 
         except Exception as e:
             logger.exception("Error during operational domain calculation.")
             msg = f"Operational domain calculation failed: {e}"
             raise OperationalDomainError(msg) from e
         else:
-            return OperationalDomainResultModel(op_domain=op_domain_result)
+            return result

@@ -10,7 +10,7 @@ import pytest
 
 from mnt.ode.models import LayoutModel
 from mnt.ode.services import LayoutLoadError, SQDFileService
-from mnt.pyfiction import sidb_100_lattice, sqd_parsing_error
+from mnt.pyfiction import sidb_100_lattice, sidb_111_lattice, sidb_technology, sqd_parsing_error, write_sqd_layout
 
 
 @pytest.fixture
@@ -145,3 +145,31 @@ def test_load_layout_unexpected_error(
     assert f"An unexpected error occurred while loading layout from {dummy_path}" in caplog.text
     assert runtime_error_msg in caplog.text
     assert "Attempting to load layout" in caplog.text  # This is an INFO message
+
+
+@pytest.mark.parametrize("lattice_type", [sidb_100_lattice, sidb_111_lattice])
+def test_native_orientation(tmp_path: Path, lattice_type: type[sidb_100_lattice | sidb_111_lattice]) -> None:
+    """The loader preserves the declared orientation and cell coordinates."""
+    path = tmp_path / "layout.sqd"
+    lattice = lattice_type()
+    lattice.assign_cell_type((3, 4), sidb_technology.cell_type.NORMAL)
+    write_sqd_layout(lattice, str(path))
+    result = SQDFileService.load_layout(path)
+    assert result.sidb_layout is not None
+    assert isinstance(result.sidb_layout, lattice_type)
+    assert result.sidb_layout.get_cell_type((3, 4)) == sidb_technology.cell_type.NORMAL
+
+
+@pytest.mark.parametrize("lattice_type", [sidb_100_lattice, sidb_111_lattice])
+def test_malformed_cell_reports_native_cause(
+    tmp_path: Path, lattice_type: type[sidb_100_lattice | sidb_111_lattice]
+) -> None:
+    """An invalid SiDB coordinate reports its parse error in either lattice."""
+    path = tmp_path / "layout.sqd"
+    lattice = lattice_type()
+    lattice.assign_cell_type((0, 0), sidb_technology.cell_type.NORMAL)
+    write_sqd_layout(lattice, str(path))
+    path.write_text(path.read_text(encoding="utf-8").replace("<latcoord n=", "<latcoord invalid="), encoding="utf-8")
+    with pytest.raises(LayoutLoadError, match="no attribute 'n', 'm' or 'l'") as error:
+        SQDFileService.load_layout(path)
+    assert isinstance(error.value.__cause__, sqd_parsing_error)

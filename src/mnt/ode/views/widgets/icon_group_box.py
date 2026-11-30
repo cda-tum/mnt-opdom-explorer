@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from PyQt6.QtGui import QIcon
 
 
-class IconGroupBoxWidget(QGroupBox):  # type: ignore[misc]
+class IconGroupBoxWidget(QGroupBox):
     """An IconGroupBox is a QGroupBox that displays an icon (on the left) and a title (on the right)."""
 
     def __init__(self, title: str, icon: QIcon) -> None:
@@ -51,8 +51,7 @@ class IconGroupBoxWidget(QGroupBox):  # type: ignore[misc]
 
         # Create a group box to contain the actual content
         self.group_box = QGroupBox()
-        group_box_layout = QVBoxLayout()
-        self.group_box.setLayout(group_box_layout)  # Set the layout directly here
+        self._content_layout = QVBoxLayout(self.group_box)
         layout.addWidget(self.group_box)
 
     def add_widget(self, widget: QWidget) -> None:
@@ -61,7 +60,7 @@ class IconGroupBoxWidget(QGroupBox):  # type: ignore[misc]
         Args:
             widget: The widget to add.
         """
-        self.group_box.layout().addWidget(widget)
+        self._content_layout.addWidget(widget)
 
     def add_layout(self, layout: QLayout) -> None:
         """Add a layout to the group box's layout.
@@ -69,4 +68,4 @@ class IconGroupBoxWidget(QGroupBox):  # type: ignore[misc]
         Args:
             layout: The layout to add.
         """
-        self.group_box.layout().addLayout(layout)
+        self._content_layout.addLayout(layout)

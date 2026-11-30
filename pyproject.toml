@@ -40,6 +40,9 @@ dependencies = [
 dynamic = ["version"]
 
 
+[project.gui-scripts]
+mnt-ode = "mnt.ode.app:run_app"
+
 [project.urls]
 Repository = "https://github.com/cda-tum/mnt-opdom-explorer"
 Homepage = "https://www.cda.cit.tum.de/research/nanotech/"
@@ -49,22 +52,20 @@ Discussions = "https://github.com/cda-tum/mnt-opdom-explorer/discussions"
 
 
 [build-system]
-requires = [
-    "hatchling>=1.27.0",
-    "hatch-vcs>=0.4.0"
-]
-build-backend = "hatchling.build"
+requires = ["setuptools>=80", "setuptools-scm>=9"]
+build-backend = "setuptools.build_meta"
 
+# Map the child package explicitly. mnt.pyfiction provides mnt/__init__.py,
+# so putting src on sys.path alone does not expose mnt.ode in editable installs.
+[tool.setuptools.package-dir]
+"mnt.ode" = "src/mnt/ode"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/mnt"]
+[tool.setuptools.package-data]
+"mnt.ode.resources" = ["*.desktop.in", "icons/*", "logos/*/*.svg"]
+"mnt.ode" = ["py.typed"]
 
-
-[tool.hatch.version]
-source = "vcs"
-
-[tool.hatch.build.hooks.vcs]
-version-file = "src/mnt/ode/_version.py"
+[tool.setuptools_scm]
+version_file = "src/mnt/ode/_version.py"
 
 
 [tool.check-sdist]
@@ -85,7 +86,6 @@ addopts = [
 xfail_strict = true
 log_cli_level = "info"
 testpaths = ["test"]
-pythonpath = ["src"]
 qt_api = "pyqt6"
 
 
@@ -121,7 +121,6 @@ plugins = [
 [[tool.mypy.overrides]]
 module = [
     "mnt.pyfiction", # Ignore missing stubs/types for mnt.pyfiction (not typed yet)
-    "PyQt6.*", # Ignore missing stubs/types for PyQt6 (no stubs available)
     "qtawesome.*", # Ignore missing stubs/types for qtawesome (no stubs available)
 ]
 ignore_missing_imports = true
@@ -174,7 +173,6 @@ wille = "wille"
 
 [tool.uv]
 required-version = ">=0.5.20"
-reinstall-package = ["mnt-ode"]
 
 [tool.uv.sources]
 mnt-ode = { workspace = true }
@@ -182,8 +180,8 @@ mnt-ode = { workspace = true }
 
 [dependency-groups]
 build = [
-    "hatchling>=1.27.0",
-    "hatch-vcs>=0.4.0",
+    "setuptools>=80",
+    "setuptools-scm>=9",
 ]
 test = [
     "nox>=2024.10.9",

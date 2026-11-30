@@ -30,5 +30,8 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Install supported Python versions
+        run: uv python install 3.10 3.11 3.12 3.13
+
       - name: 🐍 Test
         run: uvx nox -s tests --verbose

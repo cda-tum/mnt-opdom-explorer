@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import logging
-
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import QSignalBlocker, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QDoubleSpinBox,
@@ -15,10 +13,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-logger = logging.getLogger(__name__)
 
-
-class RangeSelectorWidget(QWidget):  # type: ignore[misc]
+class RangeSelectorWidget(QWidget):
     """A compound widget for selecting min, max, step values, and a log scale.
 
     Emits signals when the user changes individual values.
@@ -106,17 +102,10 @@ class RangeSelectorWidget(QWidget):  # type: ignore[misc]
             max_val: The value for the maximum spinbox.
             step_val: The value for the step spinbox.
         """
-        self.min_spinbox.blockSignals(True)  # noqa: FBT003
-        self.max_spinbox.blockSignals(True)  # noqa: FBT003
-        self.step_spinbox.blockSignals(True)  # noqa: FBT003
-        try:
+        with QSignalBlocker(self):
             self.min_spinbox.setValue(min_val)
             self.max_spinbox.setValue(max_val)
             self.step_spinbox.setValue(step_val)
-        finally:
-            self.min_spinbox.blockSignals(False)  # noqa: FBT003
-            self.max_spinbox.blockSignals(False)  # noqa: FBT003
-            self.step_spinbox.blockSignals(False)  # noqa: FBT003
 
     def get_values(self) -> tuple[float, float, float]:
         """Returns the current values of the min, max, and step spinboxes.
@@ -132,9 +121,8 @@ class RangeSelectorWidget(QWidget):  # type: ignore[misc]
         Args:
             checked: True to check the box, False to uncheck it.
         """
-        self.log_scale_checkbox.blockSignals(True)  # noqa: FBT003
-        self.log_scale_checkbox.setChecked(checked)
-        self.log_scale_checkbox.blockSignals(False)  # noqa: FBT003
+        with QSignalBlocker(self.log_scale_checkbox):
+            self.log_scale_checkbox.setChecked(checked)
 
     def is_log_scale_checked(self) -> bool:
         """Returns the checked state of the log scale checkbox.
@@ -151,8 +139,6 @@ class RangeSelectorWidget(QWidget):  # type: ignore[misc]
             enabled: True to enable the checkbox, False to disable it.
         """
         self.log_scale_checkbox.setEnabled(enabled)
-        if not enabled:
-            self.set_log_scale_checked(checked=False)
 
     def set_spinbox_ranges(
         self,

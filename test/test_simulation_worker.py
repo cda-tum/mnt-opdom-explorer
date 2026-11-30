@@ -1,0 +1,83 @@
+"""Exercise the simulation worker's on-disk protocol with a real SiDB gate."""
+
+from __future__ import annotations
+
+import csv
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import pytest
+
+from mnt.ode import simulation_worker
+from mnt.ode.models import ApplicationSettingsModel, BooleanFunction, LayoutModel, SinglePointResult, SweepDimension
+
+
+@pytest.mark.parametrize("mode", ["domain", "point"])
+def test_worker_outputs(tmp_path: Path, mode: str) -> None:
+    """The child accepts the saved settings and produces results usable by the parent."""
+    layout_path = Path(__file__).parent / "resources" / "or_gate.sqd"
+    shutil.copyfile(layout_path, tmp_path / "layout.sqd")
+    settings = ApplicationSettingsModel()
+    settings.gate_function.boolean_function = BooleanFunction.OR
+    settings.operational_domain.x_sweep.parameter_range.min_val = 5.5
+    settings.operational_domain.x_sweep.parameter_range.max_val = 5.7
+    settings.operational_domain.y_sweep.parameter_range.min_val = 4.9
+    settings.operational_domain.y_sweep.parameter_range.max_val = 5.1
+    (tmp_path / "settings.json").write_text(settings.model_dump_json(), encoding="utf-8")
+    point = {SweepDimension.EPSILON_R.value: 5.6, SweepDimension.LAMBDA_TF.value: 5.0}
+    (tmp_path / "point.json").write_text(json.dumps(point), encoding="utf-8")
+
+    process = subprocess.run(  # noqa: S603 - Exercise the installed module with fixed test arguments.
+        [sys.executable, "-I", "-m", "mnt.ode.simulation_worker", mode, "100"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=45,
+        check=False,
+    )
+    assert process.returncode == 0, process.stderr
+    if mode == "domain":
+        assert "PROGRESS 0 Calculating operational domain..." in process.stdout.splitlines()
+        with (tmp_path / "domain.csv").open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        assert rows
+        assert {row["operational status"] for row in rows} <= {"0", "1"}
+    else:
+        assert "PROGRESS 100 " in process.stdout
+        assert json.loads((tmp_path / "patterns.json").read_text(encoding="utf-8")) == 4
+        for index in range(4):
+            assert b"<svg" in (tmp_path / f"{index}.svg").read_bytes()
+
+
+def test_partial_ground_states_keep_their_input_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing ground states leave holes, including following the last available SVG."""
+    monkeypatch.chdir(tmp_path)
+    pattern = Mock()
+    pattern.groundstates.return_value = [Mock()]
+    result = SinglePointResult.model_construct(parameter_point={}, results={0: None, 1: pattern, 2: None})
+    layout = LayoutModel.model_construct(source_file_path=tmp_path / "layout.sqd", sidb_layout=Mock())
+    with patch("mnt.ode.simulation_worker.LayoutVisualizationService.create_charge_distribution_svgs") as render:
+        render.return_value = [None, b"<svg/>", None]
+        simulation_worker._write_ground_states(layout, result)
+        assert render.call_args.kwargs["charge_layouts"] == [None, pattern.groundstates.return_value[0], None]
+    assert json.loads((tmp_path / "patterns.json").read_text(encoding="utf-8")) == 3
+    assert [p.name for p in tmp_path.glob("*.svg")] == ["1.svg"]
+
+
+def test_missing_ground_states_report_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty native result reports a failure without publishing an empty manifest."""
+    monkeypatch.chdir(tmp_path)
+    layout = LayoutModel.model_construct(source_file_path=tmp_path / "layout.sqd", sidb_layout=Mock())
+    result = SinglePointResult.model_construct(parameter_point={}, results={0: None})
+    with (
+        patch(
+            "mnt.ode.simulation_worker.LayoutVisualizationService.create_charge_distribution_svgs", return_value=[None]
+        ),
+        pytest.raises(ValueError, match="No charge distributions"),
+    ):
+        simulation_worker._write_ground_states(layout, result)
+    assert not (tmp_path / "patterns.json").exists()

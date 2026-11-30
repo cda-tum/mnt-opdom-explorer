@@ -11,7 +11,7 @@ import pytest
 from mnt.ode.viewmodels.welcome import WelcomeViewModel
 
 if TYPE_CHECKING:
-    from pytestqt.qtbot import QtBot  # type: ignore[import-not-found]
+    from pytestqt.qtbot import QtBot
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ def test_select_file_emits_loading_then_file_selected_for_valid_sqd_path(
     def fake_exists(path: Path) -> bool:
         return path == Path(file_path)
 
-    monkeypatch.setattr(Path, "exists", fake_exists)
+    monkeypatch.setattr(Path, "is_file", fake_exists)
 
     with (
         qtbot.waitSignal(view_model.loading_state_changed) as loading_blocker,
@@ -130,7 +130,7 @@ def test_select_file_rejects_invalid_paths_without_emitting_signals(
     def fake_exists(path: Path) -> bool:
         return path.name != "missing-layout.sqd"
 
-    monkeypatch.setattr(Path, "exists", fake_exists)
+    monkeypatch.setattr(Path, "is_file", fake_exists)
     caplog.set_level(logging.INFO)
     view_model.select_file(file_path)
 

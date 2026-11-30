@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import Qt, pyqtSlot
 from PyQt6.QtGui import QColor, QDragEnterEvent, QDragLeaveEvent, QDropEvent, QFont
 from PyQt6.QtWidgets import (
     QFileDialog,
@@ -48,14 +48,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class Welcome(QWidget):  # type: ignore[misc]
+class Welcome(QWidget):
     """Initial widget displayed to the user, prompting for SQD file input.
 
     Features a drag-and-drop area and a browse button.
     Emits a signal when a file is selected.
     """
-
-    file_selected = pyqtSignal(str)
 
     def __init__(self, view_model: WelcomeViewModel, parent: QWidget | None = None) -> None:
         """Initializes the Welcome widget.
@@ -68,7 +66,6 @@ class Welcome(QWidget):  # type: ignore[misc]
         self._vm = view_model
         self._icon_loader = IconLoader()
         self._is_dark_mode = is_dark_mode()
-        self._is_loading = False
 
         self._init_ui()
         self._apply_styles()
@@ -122,7 +119,7 @@ class Welcome(QWidget):  # type: ignore[misc]
         browse_icon = self._icon_loader.load_folder_open_icon()
         self.browse_button.setIcon(browse_icon)
         self.browse_button.setText("Browse Files...")
-        self.browse_button.clicked.connect(self._open_file_dialog)
+        self.browse_button.clicked.connect(self.open_file_dialog)
         self.browse_button.setObjectName("browseButton")
         self.browse_button.setMinimumHeight(BUTTON_MIN_HEIGHT)
         self.browse_button.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
@@ -239,9 +236,9 @@ class Welcome(QWidget):  # type: ignore[misc]
     def _connect_vm_to_ui(self) -> None:
         """Connects ViewModel signals to UI update slots."""
         self._vm.loading_state_changed.connect(self._update_loading_ui)
-        self._vm.file_selected.connect(self.file_selected.emit)
+        self._vm.error_occurred.connect(self._show_error)
 
-    @pyqtSlot(bool, str, object)  # type: ignore[misc]
+    @pyqtSlot(bool, str, object)
     def _update_loading_ui(self, loading: bool, message: str, progress: int | None) -> None:  # noqa: FBT001
         """Updates the UI based on the loading state from ViewModel.
 
@@ -250,7 +247,6 @@ class Welcome(QWidget):  # type: ignore[misc]
             message: Message to display during loading.
             progress: Progress value (0-100) or None for indeterminate.
         """
-        self._is_loading = loading
         self.browse_button.setEnabled(not loading)
         self.setAcceptDrops(not loading)
 
@@ -269,10 +265,15 @@ class Welcome(QWidget):  # type: ignore[misc]
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(0)
 
-    @pyqtSlot()  # type: ignore[misc]
-    def _open_file_dialog(self) -> None:
+    @pyqtSlot(str)
+    def _show_error(self, message: str) -> None:
+        self.loading_label.setText(message)
+        self.loading_label.setVisible(True)
+
+    @pyqtSlot()
+    def open_file_dialog(self) -> None:
         """Opens a file dialog to select an SQD file."""
-        if self._is_loading:
+        if self._vm.is_loading:
             logger.info("File dialog opening prevented: A file is already being processed.")
             return
 
@@ -281,67 +282,50 @@ class Welcome(QWidget):  # type: ignore[misc]
             logger.info("File selected via dialog: %s", file_path_str)
             self._vm.select_file(file_path_str)
 
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802 - camelCase is required by PyQt6
-        """Handles drag enter events. Updates style. Accepts the event if it contains URLs.
+    def _dropped_file(self, event: QDropEvent) -> Path | None:
+        mime_data = event.mimeData()
+        if not self._vm.is_loading and mime_data is not None:
+            for url in mime_data.urls():
+                if url.isLocalFile():
+                    path = Path(url.toLocalFile())
+                    if self._vm.accepts_file(path):
+                        return path
+        return None
 
-        Args:
-            event: The drag enter event.
-        """
-        if self._is_loading:
+    def dragEnterEvent(self, event: QDragEnterEvent | None) -> None:  # noqa: N802
+        """Highlight the drop area when it can accept a local SQD."""
+        if event is None:
+            return
+        if self._dropped_file(event) is None:
             event.ignore()
             return
-
-        if event.mimeData().hasUrls():
-            for url in event.mimeData().urls():
-                if url.isLocalFile():
-                    file_path = Path(url.toLocalFile())
-                    if file_path.suffix.lower() == ".sqd":
-                        event.acceptProposedAction()
-                        self.drop_area_frame.setObjectName("dropAreaFrameAccept")
-                        self._update_frame_style()
-                        return
-            event.ignore()
-        else:
-            event.ignore()
-
-    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:  # noqa: N802 - camelCase is required by PyQt6
-        """Handles drag leave events. Resets style.
-
-        Args:
-            event: The drag leave event.
-        """
-        self.drop_area_frame.setObjectName("dropAreaFrame")
-        self._update_frame_style()
-        event.accept()
-
-    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802 - camelCase is required by PyQt6
-        """Handles drop events. Processes the first valid SQD file dropped.
-
-        Args:
-            event: The drop event.
-        """
-        self.drop_area_frame.setObjectName("dropAreaFrame")
+        event.acceptProposedAction()
+        self.drop_area_frame.setObjectName("dropAreaFrameAccept")
         self._update_frame_style()
 
-        if self._is_loading:
+    def dragLeaveEvent(self, event: QDragLeaveEvent | None) -> None:  # noqa: N802
+        """Restore the normal appearance when the drag leaves."""
+        self.drop_area_frame.setObjectName("dropAreaFrame")
+        self._update_frame_style()
+        if event is not None:
+            event.accept()
+
+    def dropEvent(self, event: QDropEvent | None) -> None:  # noqa: N802
+        """Open the first supported layout in the drop."""
+        self.drop_area_frame.setObjectName("dropAreaFrame")
+        self._update_frame_style()
+        if event is None:
+            return
+        path = self._dropped_file(event)
+        if path is None:
             event.ignore()
             return
-
-        if event.mimeData().hasUrls():
-            event.acceptProposedAction()
-            for url in event.mimeData().urls():
-                if url.isLocalFile():
-                    file_path = Path(url.toLocalFile())
-                    if file_path.suffix.lower() == ".sqd":
-                        logger.info("File dropped: %s", file_path)
-                        self._vm.select_file(str(file_path))
-                        return
-            logger.warning("Drop event contained URLs, but no valid .sqd file found.")
-        else:
-            event.ignore()
+        event.acceptProposedAction()
+        self._vm.select_file(str(path))
 
     def _update_frame_style(self) -> None:
-        """Helper to re-apply stylesheet to the frame for dynamic changes."""
-        self.drop_area_frame.style().unpolish(self.drop_area_frame)
-        self.drop_area_frame.style().polish(self.drop_area_frame)
+        style = self.drop_area_frame.style()
+        if style is not None:
+            style.unpolish(self.drop_area_frame)
+            style.polish(self.drop_area_frame)
         self.drop_area_frame.update()

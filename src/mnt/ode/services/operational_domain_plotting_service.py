@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, TypeAlias
 
 import matplotlib.colors as mcolors
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 
 from mnt.pyfiction import write_operational_domain, write_operational_domain_params
 
@@ -20,7 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from matplotlib.axes import Axes
-    from matplotlib.figure import Figure
 
     NpFloatArray: TypeAlias = np.ndarray[Any, np.dtype[np.float64]]
 
@@ -47,168 +47,78 @@ class OperationalDomainPlottingService:
     }
 
     @staticmethod
+    def write_domain_csv(result: OperationalDomainResultModel, path: Path) -> None:
+        """Write a native result using the numeric status tags consumed by the plotter."""
+        params = write_operational_domain_params()
+        params.operational_tag = "1"
+        params.non_operational_tag = "0"
+        write_operational_domain(result.op_domain, str(path), params)
+
+    @staticmethod
     def plot_operational_domain(
         op_domain_result: OperationalDomainResultModel,
         plot_options: OperationalDomainPlotOptions,
     ) -> Figure | None:
-        """Generates a Matplotlib figure visualizing the operational domain.
-
-        Writes the operational domain data to a temporary CSV file, reads it
-        back using pandas, and then generates a 2D or 3D plot.
-        TODO(marcel): mnt.pyfiction functionality needed to directly convert operational_domain to a pandas dataframe.
-
-        Args:
-            op_domain_result: The operational domain result object containing the
-                              data from mnt.pyfiction.
-            plot_options: Configuration options for the plot's appearance.
+        """Plot an in-process pyfiction result.
 
         Returns:
-            A Matplotlib Figure object containing the plot, or None if plotting fails.
+            An unmanaged figure or None if there is no domain.
 
         Raises:
-            PlottingError: If writing/reading the temporary file fails or plotting fails.
+            PlottingError: If the domain cannot be exported or plotted.
         """
         if op_domain_result.op_domain is None:
-            logger.error("Operational domain data is missing.")
             return None
-
-        fig: Figure | None = None
-        temp_file_path: Path | None = None
-
         try:
-            # 1. Write to a temporary file
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False, encoding="utf-8") as tmpfile:
-                temp_file_path = Path(tmpfile.name)
-                write_params = write_operational_domain_params()
-                write_params.operational_tag = "1"
-                write_params.non_operational_tag = "0"
-                logger.info("Writing operational domain data to temporary file: %s", temp_file_path)
-                write_operational_domain(op_domain_result.op_domain, str(temp_file_path), write_params)
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "domain.csv"
+                OperationalDomainPlottingService.write_domain_csv(op_domain_result, path)
+                return OperationalDomainPlottingService.plot_csv(path, plot_options)
+        except PlottingError:
+            raise
+        except Exception as exc:
+            msg = f"Failed to plot operational domain: {exc}"
+            raise PlottingError(msg) from exc
 
-            # 2. Load data
-            logger.info("Loading data from temporary file: %s", temp_file_path)
-            operational_data, non_operational_data = OperationalDomainPlottingService._load_data([str(temp_file_path)])
+    @staticmethod
+    def plot_csv(source: bytes | Path, plot_options: OperationalDomainPlotOptions) -> Figure:
+        """Render a CSV returned by the simulation worker or exported locally.
 
-            # 3. Extract parameters
-            x_col = OperationalDomainPlottingService._COLUMN_MAP.get(plot_options.x_param)
-            y_col = OperationalDomainPlottingService._COLUMN_MAP.get(plot_options.y_param)
-            z_col = (
-                OperationalDomainPlottingService._COLUMN_MAP.get(plot_options.z_param) if plot_options.z_param else None
-            )
+        Returns:
+            A 2D or 3D figure without a GUI canvas manager.
 
-            if not x_col or not y_col or (plot_options.z_param and not z_col):
-                msg = "Invalid parameter specified for plot axes."
+        Raises:
+            PlottingError: If the CSV cannot be parsed or the requested axes cannot be plotted.
+        """
+        try:
+            data = pd.read_csv(io.BytesIO(source) if isinstance(source, bytes) else source)
+            columns = OperationalDomainPlottingService._COLUMN_MAP
+            x, y = columns[plot_options.x_param], columns[plot_options.y_param]
+            z = columns[plot_options.z_param] if plot_options.z_param is not None else None
+            required = [x, y, "operational status"]
+            if z is not None:
+                required.append(z)
+            missing = [name for name in required if name not in data.columns]
+            if missing:
+                msg = f"Required columns missing from data: {', '.join(missing)}"
                 raise PlottingError(msg)  # noqa: TRY301
-
-            x_op, y_op, z_op = OperationalDomainPlottingService._extract_parameters(
-                operational_data, x_col, y_col, z_col
-            )
-            x_non_op, y_non_op, _ = OperationalDomainPlottingService._extract_parameters(
-                non_operational_data, x_col, y_col, z_col
-            )
-
-            # 4. Generate Plot
-            logger.info("Generating plot...")
-            fig, _ax = OperationalDomainPlottingService._generate_plot_figure(
-                x_op=x_op,
-                y_op=y_op,
-                z_op=z_op,
-                x_non_op=x_non_op,
-                y_non_op=y_non_op,
+            status = pd.to_numeric(data["operational status"])
+            operational, non_operational = data[status == 1], data[status == 0]
+            figure, _ = OperationalDomainPlottingService._generate_plot_figure(
+                x_op=[operational[x]],
+                y_op=[operational[y]],
+                z_op=[operational[z]] if z is not None else [],
+                x_non_op=[non_operational[x]],
+                y_non_op=[non_operational[y]],
                 plot_options=plot_options,
             )
-            logger.info("Plot generation complete.")
-
-        except Exception as e:
-            logger.exception("Error during operational domain plotting.")
-            if fig:
-                plt.close(fig)
-            msg = f"Failed to plot operational domain: {e}"
-            raise PlottingError(msg) from e
+        except PlottingError:
+            raise
+        except Exception as exc:
+            msg = f"Failed to plot operational domain: {exc}"
+            raise PlottingError(msg) from exc
         else:
-            return fig
-        finally:
-            # 5. Clean up temporary file
-            if temp_file_path and temp_file_path.exists():
-                try:
-                    temp_file_path.unlink()
-                    logger.info("Removed temporary file: %s", temp_file_path)
-                except OSError:
-                    logger.exception("Error removing temporary file %s", temp_file_path)
-
-    # --- Helper methods adapted from legacy code ---
-
-    @staticmethod
-    def _load_data(csv_files: list[str]) -> tuple[list[pd.DataFrame], list[pd.DataFrame]]:
-        """Load data from CSV files and separate into operational and non-operational datasets.
-
-        Args:
-            csv_files: List of paths to CSV files.
-
-        Returns:
-            A tuple containing two lists: operational DataFrames and non-operational DataFrames.
-
-        Raises:
-            PlottingError: If a CSV file is not found, cannot be read, or is missing the required status column.
-        """
-        operational_data, non_operational_data = [], []
-        col_name = "operational status"
-
-        for file in csv_files:
-            try:
-                data = pd.read_csv(file)
-                if col_name not in data.columns:
-                    msg = f"Required column '{col_name}' not found in {file}."
-                    raise PlottingError(msg)  # noqa: TRY301
-                data[col_name] = pd.to_numeric(data[col_name], errors="coerce")
-                operational_data.append(data[data[col_name] == 1].copy())
-                non_operational_data.append(data[data[col_name] == 0].copy())
-            except FileNotFoundError:  # noqa: PERF203 - FileNotFoundError is not a performance issue
-                msg = f"CSV file not found: {file}"
-                raise PlottingError(msg) from None
-            except Exception as e:
-                msg = f"Error reading CSV file {file}: {e}"
-                raise PlottingError(msg) from e
-
-        return operational_data, non_operational_data
-
-    @staticmethod
-    def _extract_parameters(
-        data: list[pd.DataFrame], x_col: str, y_col: str, z_col: str | None = None
-    ) -> tuple[list[pd.Series[float]], list[pd.Series[float]], list[pd.Series[float]]]:
-        """Extract specific parameter columns from the dataset.
-
-        Args:
-            data: List of dataframes containing the (non-)operational data.
-            x_col: Parameter name for the X-axis.
-            y_col: Parameter name for the Y-axis.
-            z_col: Parameter name for the Z-axis (optional).
-
-        Returns:
-            A tuple containing three lists: X, Y, and Z data Series (as floats).
-
-        Raises:
-            PlottingError: If required columns (x_col, y_col) are missing, or a key error occurs.
-        """
-        try:
-            x_data: list[pd.Series[float]] = [df[x_col] for df in data if x_col in df]
-            y_data: list[pd.Series[float]] = [df[y_col] for df in data if y_col in df]
-            z_data: list[pd.Series[float]] = [df[z_col] for df in data if z_col and z_col in df] if z_col else []
-
-            if not x_data or not y_data:
-                missing = []
-                if not x_data:
-                    missing.append(x_col)
-                if not y_data:
-                    missing.append(y_col)
-                msg = f"Required columns missing from data: {', '.join(missing)}"
-                raise PlottingError(msg)
-
-        except KeyError as e:
-            msg = f"Column not found in data: {e}"
-            raise PlottingError(msg) from e
-        else:
-            return x_data, y_data, z_data
+            return figure
 
     @staticmethod
     def _calculate_colors(
@@ -288,10 +198,14 @@ class OperationalDomainPlottingService:
 
             z_plot_data = np.concatenate(z_data)
             plot_colors: str | NpFloatArray = color
-            if color_by_coords:
+            if color_by_coords and z_plot_data.size:
                 plot_colors = OperationalDomainPlottingService._calculate_colors(y_plot_data, z_plot_data, options)
 
             ax.scatter(x_plot_data, y_plot_data, zs=z_plot_data, c=plot_colors, s=marker_size, label=label, alpha=alpha)
+            if log_scale[0]:
+                ax.set_xscale("log")
+            if log_scale[1]:
+                ax.set_yscale("log")
             if log_scale[2]:
                 ax.set_zscale("log")  # type: ignore[attr-defined]
 
@@ -333,7 +247,7 @@ class OperationalDomainPlottingService:
         label_color = plot_options.label_color
         title_color = plot_options.title_color
 
-        fig = plt.figure(dpi=plot_options.figure_dpi, facecolor=bg_color)
+        fig = Figure(dpi=plot_options.figure_dpi, facecolor=bg_color)
         is_3d = bool(plot_options.z_param)
         log_scale = (plot_options.x_log, plot_options.y_log, plot_options.z_log)
 

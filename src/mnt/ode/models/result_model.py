@@ -41,6 +41,9 @@ class SinglePointResult(BaseModel):
     operational_patterns: dict[int, OperationalStatus] = Field(
         default_factory=dict, description="Operational status per input pattern index"
     )
+    kink_induced_patterns: set[int] = Field(
+        default_factory=set, description="Inputs non-operational solely due to kinks"
+    )
     positive_charges_occurred: bool | None = Field(
         default=None, description="Whether positive charges check was positive"
     )

@@ -11,7 +11,7 @@ from ..theme import (
 )
 
 
-class StatusBarWidget(QStatusBar):  # type: ignore[misc]
+class StatusBarWidget(QStatusBar):
     """A status bar widget with a message and progress indicator.
 
     This widget provides thread-safe, asynchronous updates for status messages and progress,
@@ -115,7 +115,7 @@ class StatusBarWidget(QStatusBar):  # type: ignore[misc]
         """
         self.visibility_changed.emit(message)
 
-    @pyqtSlot(str)  # type: ignore[misc]
+    @pyqtSlot(str)
     def _set_status_message(self, message: str) -> None:
         """Slot to set the status message.
 
@@ -124,7 +124,7 @@ class StatusBarWidget(QStatusBar):  # type: ignore[misc]
         """
         self.message_label.setText(message)
 
-    @pyqtSlot(str)  # type: ignore[misc]
+    @pyqtSlot(str)
     def _show_indeterminate(self, message: str) -> None:
         """Slot to show indeterminate (busy) progress.
 
@@ -135,7 +135,7 @@ class StatusBarWidget(QStatusBar):  # type: ignore[misc]
         self.progress_bar.setVisible(True)
         self.progress_bar.setRange(0, 0)
 
-    @pyqtSlot(int, int, str)  # type: ignore[misc]
+    @pyqtSlot(int, int, str)
     def _show_progress(self, value: int, maximum: int, message: str) -> None:
         """Slot to show determinate progress.
 
@@ -149,7 +149,7 @@ class StatusBarWidget(QStatusBar):  # type: ignore[misc]
         self.progress_bar.setRange(0, maximum)
         self.progress_bar.setValue(value)
 
-    @pyqtSlot(str)  # type: ignore[misc]
+    @pyqtSlot(str)
     def _hide_progress(self, message: str) -> None:
         """Slot to hide the progress bar and set a message.
 

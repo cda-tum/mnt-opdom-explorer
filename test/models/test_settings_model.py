@@ -107,17 +107,11 @@ def test_operational_domain_default_samples_contour() -> None:
     assert model.random_samples == 100
 
 
-# Test overriding behavior (note: validator overwrites initial value with standard default)
-def test_operational_domain_override_samples_behavior() -> None:
-    """Test behavior when samples are provided during init (validator overwrites)."""
-    # Provide a value during init
+def test_explicit_samples_survive_validation() -> None:
+    """User-provided sample counts survive initialization and revalidation."""
     model = OperationalDomainSettingsModel(algorithm=OperationalDomainAlgorithm.RANDOM_SAMPLING, random_samples=555)
-    # Validator runs *after* init and sets the standard default for the algorithm
-    assert model.random_samples == 1000
-
-    # To set a non-standard value, do it *after* initialization
-    model.random_samples = 555
     assert model.random_samples == 555
+    assert OperationalDomainSettingsModel.model_validate(model.model_dump()).random_samples == 555
 
 
 def test_operational_domain_unique_dimensions_valid() -> None:

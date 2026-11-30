@@ -43,7 +43,7 @@ def convert_svgs_to_pixmaps(svg_bytes_list: Sequence[bytes | None]) -> list[QPix
     for svg_bytes in svg_bytes_list:
         if svg_bytes is not None:
             try:
-                pixmap = _svg_bytes_to_pixmap(svg_bytes)
+                pixmap = svg_to_pixmap(svg_bytes)
                 pixmaps.append(pixmap)
             except Exception:
                 logger.exception("Failed to convert SVG to pixmap.")
@@ -53,7 +53,7 @@ def convert_svgs_to_pixmaps(svg_bytes_list: Sequence[bytes | None]) -> list[QPix
     return pixmaps
 
 
-def _svg_bytes_to_pixmap(svg_bytes: bytes, width: int = 800, height: int = 800) -> QPixmap:
+def svg_to_pixmap(svg_bytes: bytes, width: int = 800, height: int = 800) -> QPixmap:
     """Convert SVG bytes to a QPixmap using QSvgRenderer.
 
     Args:
@@ -65,6 +65,8 @@ def _svg_bytes_to_pixmap(svg_bytes: bytes, width: int = 800, height: int = 800) 
         A QPixmap representing the SVG, rendered at the specified size.
     """
     renderer = QSvgRenderer(QByteArray(svg_bytes))
+    if not renderer.isValid():
+        return QPixmap()
     image = QImage(QSize(width, height), QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)

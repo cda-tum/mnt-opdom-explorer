@@ -7,10 +7,10 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 
 # TODO(marcel): use style sheet
-class SectionHeaderWidget(QWidget):  # type: ignore[misc]
+class SectionHeaderWidget(QWidget):
     """Custom section header widget with an icon and a text."""
 
-    def __init__(self, icon: QIcon, title: str, parent: QWidget = None) -> None:
+    def __init__(self, icon: QIcon, title: str, parent: QWidget | None = None) -> None:
         """Initialize the SectionHeaderWidget.
 
         Args:

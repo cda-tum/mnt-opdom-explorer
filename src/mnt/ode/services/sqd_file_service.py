@@ -5,20 +5,30 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from mnt.pyfiction import read_sqd_layout_100, sqd_parsing_error
+from mnt.pyfiction import read_sqd_layout_100, read_sqd_layout_111, sqd_parsing_error
 
 from ..models import LayoutModel
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from ..models import SiDBLayoutType
 
-# Configure logging for the service
 logger = logging.getLogger(__name__)
 
 
 class LayoutLoadError(Exception):
     """Custom exception for errors during layout loading."""
+
+
+def _read_sqd_layout(path: str) -> SiDBLayoutType:
+    # pyfiction defaults unnamed lattices to Si(100) and reports a mismatch for Si(111).
+    try:
+        return read_sqd_layout_100(path)
+    except sqd_parsing_error as exc:
+        if str(exc) != "Error parsing SQD file: mismatch in lattice orientations":
+            raise
+    return read_sqd_layout_111(path)
 
 
 class SQDFileService:
@@ -28,7 +38,7 @@ class SQDFileService:
     def load_layout(file_path: Path) -> LayoutModel:
         """Loads an SiDB layout from the specified SQD file.
 
-        Uses pyfiction's read_sqd_layout_100 function.
+        Preserves the Si(100) or Si(111) lattice orientation declared in the file.
 
         Args:
             file_path: The path to the SQD file.
@@ -46,7 +56,7 @@ class SQDFileService:
             raise LayoutLoadError(msg)
 
         try:
-            layout = read_sqd_layout_100(str(file_path))
+            layout = _read_sqd_layout(str(file_path))
             logger.info("Successfully loaded layout from: %s", file_path)
 
             # Create and return the LayoutModel

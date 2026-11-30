@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import logging
+from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QSignalBlocker, pyqtSlot
+from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -31,9 +32,20 @@ from ..models import (
     InputSignalEncoding,
     OperationalCondition,
     OperationalDomainAlgorithm,
+    OperationalDomainSettingsModel,
     SimulationEngine,
     SweepDimension,
     SweepDimensionModel,
+)
+from ..models.settings_constants import (
+    MAX_EPSILON_R,
+    MAX_LAMBDA_TF,
+    MAX_MU_MINUS,
+    MAX_RANDOM_SAMPLES,
+    MIN_EPSILON_R,
+    MIN_LAMBDA_TF,
+    MIN_MU_MINUS,
+    MIN_RANDOM_SAMPLES,
 )
 from ..utils import IconLoader
 from ..utils.theme import get_theme_colors
@@ -45,23 +57,15 @@ from .constants import (
     BUTTON_PADDING_VERTICAL,
     BUTTON_PRESSED_DARKER,
     EPSILON_R_DECIMALS,
-    EPSILON_R_MAX,
-    EPSILON_R_MIN,
     EPSILON_R_STEP,
     FONT_SIZE_BUTTON,
     INFO_TAG_STRETCH,
     LABEL_STRETCH,
     LAMBDA_TF_DECIMALS,
-    LAMBDA_TF_MAX,
-    LAMBDA_TF_MIN,
     LAMBDA_TF_STEP,
     MU_MINUS_DECIMALS,
-    MU_MINUS_MAX,
-    MU_MINUS_MIN,
     MU_MINUS_STEP,
     RADIO_BUTTON_STRETCH,
-    RANDOM_SAMPLES_MAX,
-    RANDOM_SAMPLES_MIN,
     RANDOM_SAMPLES_STEP,
     RUN_BUTTON_MIN_HEIGHT,
     SETTINGS_FORM_SPACING,
@@ -83,16 +87,12 @@ from .widgets import IconGroupBoxWidget, InfoTagWidget, RangeSelectorWidget, Sec
 if TYPE_CHECKING:
     from mnt.ode.viewmodels import SettingsViewModel
 
-logger = logging.getLogger(__name__)
 
-
-class Settings(QWidget):  # type: ignore[misc]
+class Settings(QWidget):
     """Panel for application and simulation settings.
 
     Connects UI elements to a SettingsViewModel and updates the display based on ViewModel signals.
     """
-
-    run_simulation_clicked = pyqtSignal()
 
     def __init__(self, view_model: SettingsViewModel, parent: QWidget | None = None) -> None:
         """Initializes the Settings panel.
@@ -114,9 +114,9 @@ class Settings(QWidget):  # type: ignore[misc]
 
         self._init_ui()
         self._connect_ui_to_vm()
-        self._connect_vm_to_ui()
+        self._vm.settings_changed.connect(self.populate_settings)
         self._apply_styles()
-        self._on_settings_changed(self._vm.current_settings)
+        self.populate_settings(self._vm.current_settings)
 
     def _init_ui(self) -> None:
         """Sets up the main UI structure of the settings panel."""
@@ -154,7 +154,7 @@ class Settings(QWidget):  # type: ignore[misc]
         self.run_button.setObjectName("runButton")
         self.run_button.setIcon(self._icon_loader.load_play_icon())
         self.run_button.setMinimumHeight(RUN_BUTTON_MIN_HEIGHT)
-        self.run_button.clicked.connect(self._on_run_button_clicked)
+        self.run_button.clicked.connect(self._vm.request_run_simulation)
         outer_layout.addWidget(self.run_button)
 
         self.setLayout(outer_layout)
@@ -172,7 +172,7 @@ class Settings(QWidget):  # type: ignore[misc]
 
         self.engine_combo = QComboBox()
         for e in SimulationEngine:
-            self.engine_combo.addItem(e.value, e)
+            self.engine_combo.addItem(e.value)
         engine_info = InfoTagWidget("Select the simulation engine to use.")
         engine_row = QHBoxLayout()
         engine_label = QLabel("Simulation Engine:")
@@ -182,7 +182,7 @@ class Settings(QWidget):  # type: ignore[misc]
         layout.addRow(engine_row)
 
         self.epsilon_r_spinbox = QDoubleSpinBox()
-        self.epsilon_r_spinbox.setRange(EPSILON_R_MIN, EPSILON_R_MAX)
+        self.epsilon_r_spinbox.setRange(MIN_EPSILON_R, MAX_EPSILON_R)
         self.epsilon_r_spinbox.setDecimals(EPSILON_R_DECIMALS)
         self.epsilon_r_spinbox.setSingleStep(EPSILON_R_STEP)
         epsilon_info = InfoTagWidget("epsilon_r is the dielectric constant.")
@@ -194,7 +194,7 @@ class Settings(QWidget):  # type: ignore[misc]
         layout.addRow(epsilon_row)
 
         self.lambda_tf_spinbox = QDoubleSpinBox()
-        self.lambda_tf_spinbox.setRange(LAMBDA_TF_MIN, LAMBDA_TF_MAX)
+        self.lambda_tf_spinbox.setRange(MIN_LAMBDA_TF, MAX_LAMBDA_TF)
         self.lambda_tf_spinbox.setDecimals(LAMBDA_TF_DECIMALS)
         self.lambda_tf_spinbox.setSingleStep(LAMBDA_TF_STEP)
         lambda_info = InfoTagWidget("lambda_TF is the Thomas-Fermi screening length in nm.")
@@ -206,7 +206,7 @@ class Settings(QWidget):  # type: ignore[misc]
         layout.addRow(lambda_row)
 
         self.mu_minus_spinbox = QDoubleSpinBox()
-        self.mu_minus_spinbox.setRange(MU_MINUS_MIN, MU_MINUS_MAX)
+        self.mu_minus_spinbox.setRange(MIN_MU_MINUS, MAX_MU_MINUS)
         self.mu_minus_spinbox.setDecimals(MU_MINUS_DECIMALS)
         self.mu_minus_spinbox.setSingleStep(MU_MINUS_STEP)
         mu_info = InfoTagWidget(
@@ -237,7 +237,7 @@ class Settings(QWidget):  # type: ignore[misc]
             icon = self._icon_loader.load_icon(
                 f"gate-{func_enum.value.lower()}", color=self._icon_loader.get_icon_color()
             )
-            self.boolean_function_combo.addItem(icon, func_enum.value, func_enum)
+            self.boolean_function_combo.addItem(icon, func_enum.value)
         bool_info = InfoTagWidget(
             "The Boolean function that the SiDB layout is expected to implement. "
             "The operational domain plot will be generated based on this function."
@@ -285,7 +285,7 @@ class Settings(QWidget):  # type: ignore[misc]
 
         self.algorithm_combo = QComboBox()
         for a in OperationalDomainAlgorithm:
-            self.algorithm_combo.addItem(a.value, a)
+            self.algorithm_combo.addItem(a.value)
         algo_info = InfoTagWidget(
             "Grid Search is a brute-force algorithm that evaluates all possible combinations "
             "of parameters. It recreates the entire operational domain within the parameter range.\n"
@@ -304,7 +304,7 @@ class Settings(QWidget):  # type: ignore[misc]
         form_layout.addRow(algo_row)
 
         self.random_samples_spinbox = QSpinBox()
-        self.random_samples_spinbox.setRange(RANDOM_SAMPLES_MIN, RANDOM_SAMPLES_MAX)
+        self.random_samples_spinbox.setRange(MIN_RANDOM_SAMPLES, MAX_RANDOM_SAMPLES)
         self.random_samples_spinbox.setSingleStep(RANDOM_SAMPLES_STEP)
         random_info = InfoTagWidget(
             "Number of random samples to take. If the Random Sampling algorithm is selected, "
@@ -440,17 +440,17 @@ class Settings(QWidget):  # type: ignore[misc]
 
     def _connect_ui_to_vm(self) -> None:
         """Connects UI element signals to ViewModel slots."""
-        self.engine_combo.currentIndexChanged.connect(self._on_engine_combo_changed)
+        self.engine_combo.currentTextChanged.connect(self._vm.set_engine)
         self.epsilon_r_spinbox.valueChanged.connect(self._vm.set_physical_param_epsilon_r)
         self.lambda_tf_spinbox.valueChanged.connect(self._vm.set_physical_param_lambda_tf)
         self.mu_minus_spinbox.valueChanged.connect(self._vm.set_physical_param_mu_minus)
 
-        self.boolean_function_combo.currentIndexChanged.connect(self._on_boolean_function_combo_changed)
-        self.input_signal_encoding_group.buttonToggled.connect(self._on_input_signal_encoding_toggled)
+        self.boolean_function_combo.currentTextChanged.connect(self._vm.set_boolean_function)
+        self.input_signal_encoding_group.buttonClicked.connect(self._on_input_signal_encoding_toggled)
 
-        self.algorithm_combo.currentIndexChanged.connect(self._on_algorithm_combo_changed)
+        self.algorithm_combo.currentTextChanged.connect(self._vm.set_algorithm)
         self.random_samples_spinbox.valueChanged.connect(self._vm.set_random_samples)
-        self.operational_condition_group.buttonToggled.connect(self._on_operational_condition_toggled)
+        self.operational_condition_group.buttonClicked.connect(self._on_operational_condition_toggled)
 
         # Connect X Sweep
         self._x_param_combo.currentIndexChanged.connect(self._on_x_sweep_parameter_changed)
@@ -473,35 +473,8 @@ class Settings(QWidget):  # type: ignore[misc]
         self._z_range_selector_widget.step_value_changed.connect(self._vm.set_z_sweep_step)
         self._z_range_selector_widget.log_scale_toggled.connect(self._vm.set_z_sweep_log_scale)
 
-    def _connect_vm_to_ui(self) -> None:
-        """Connects ViewModel signals to UI update slots."""
-        self._vm.settings_changed.connect(self._on_settings_changed)
-        self._vm.random_samples_enabled_changed.connect(self.random_samples_spinbox.setEnabled)
-        self._vm.log_scale_enabled_changed.connect(self._update_log_scale_enabled_state)
-        self._vm.base_parameter_enabled_changed.connect(self._update_base_parameter_enabled_state)
-        self._vm.contour_tracing_option_enabled_changed.connect(self._set_contour_tracing_option_enabled)
-        self._vm.settings_changed.connect(self._update_all_log_scale_enabled_states)
-
-    @pyqtSlot(ApplicationSettingsModel)  # type: ignore[misc]
-    def _on_settings_changed(self, settings_model: ApplicationSettingsModel) -> None:
-        """Refresh the form when the ViewModel publishes updated settings."""
-        self.populate_settings(settings_model)
-
-    @pyqtSlot(int)  # type: ignore[misc]
-    def _on_engine_combo_changed(self, _: int) -> None:
-        """Forward the selected simulation engine to the ViewModel."""
-        self._vm.set_engine(self.engine_combo.currentData())
-
-    @pyqtSlot(int)  # type: ignore[misc]
-    def _on_boolean_function_combo_changed(self, _: int) -> None:
-        """Forward the selected boolean function to the ViewModel."""
-        self._vm.set_boolean_function(self.boolean_function_combo.currentData())
-
-    def _on_input_signal_encoding_toggled(self, button: QAbstractButton, checked: object) -> None:
+    def _on_input_signal_encoding_toggled(self, button: QAbstractButton) -> None:
         """Forward the selected input-signal encoding when a radio button becomes checked."""
-        if not bool(checked):
-            return
-
         encoding = (
             InputSignalEncoding.DISTANCE
             if self.input_signal_encoding_group.id(button) == 0
@@ -509,16 +482,8 @@ class Settings(QWidget):  # type: ignore[misc]
         )
         self._vm.set_input_signal_encoding(encoding.value)
 
-    @pyqtSlot(int)  # type: ignore[misc]
-    def _on_algorithm_combo_changed(self, _: int) -> None:
-        """Forward the selected operational-domain algorithm to the ViewModel."""
-        self._vm.set_algorithm(self.algorithm_combo.currentData())
-
-    def _on_operational_condition_toggled(self, button: QAbstractButton, checked: object) -> None:
+    def _on_operational_condition_toggled(self, button: QAbstractButton) -> None:
         """Forward the selected operational condition when a radio button becomes checked."""
-        if not bool(checked):
-            return
-
         condition = (
             OperationalCondition.TOLERATE_KINKS
             if self.operational_condition_group.id(button) == 0
@@ -526,79 +491,20 @@ class Settings(QWidget):  # type: ignore[misc]
         )
         self._vm.set_operational_condition(condition.value)
 
-    @pyqtSlot(int)  # type: ignore[misc]
+    @pyqtSlot(int)
     def _on_x_sweep_parameter_changed(self, _: int) -> None:
         """Forward the selected X-axis sweep parameter to the ViewModel."""
         self._vm.set_x_sweep_parameter(self._x_param_combo.currentData())
 
-    @pyqtSlot(int)  # type: ignore[misc]
+    @pyqtSlot(int)
     def _on_y_sweep_parameter_changed(self, _: int) -> None:
         """Forward the selected Y-axis sweep parameter to the ViewModel."""
         self._vm.set_y_sweep_parameter(self._y_param_combo.currentData())
 
-    @pyqtSlot(int)  # type: ignore[misc]
+    @pyqtSlot(int)
     def _on_z_sweep_parameter_changed(self, _: int) -> None:
         """Forward the selected Z-axis sweep parameter to the ViewModel."""
         self._vm.set_z_sweep_parameter(self._z_param_combo.currentData())
-
-    def _set_contour_tracing_option_enabled(self, enabled: bool) -> None:  # noqa: FBT001
-        """Enables or disables the 'Contour Tracing' option in the algorithm combo.
-
-        Args:
-            enabled: Whether the option should be enabled.
-        """
-        model = self.algorithm_combo.model()
-        for i in range(self.algorithm_combo.count()):
-            if self.algorithm_combo.itemText(i) == "Contour Tracing":
-                item = model.item(i)
-                if enabled:
-                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEnabled)
-                else:
-                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
-                # If currently selected and disabled, switch to Grid Search
-                if not enabled and self.algorithm_combo.currentIndex() == i:
-                    self.algorithm_combo.setCurrentIndex(0)
-                break
-
-    def _update_all_log_scale_enabled_states(self, *_: ApplicationSettingsModel) -> None:
-        """Updates the log scale enabled state for all sweep dimensions."""
-        sweep_widget_map = {
-            "x": self._x_range_selector_widget,
-            "y": self._y_range_selector_widget,
-            "z": self._z_range_selector_widget,
-        }
-        for _range_selector in sweep_widget_map.values():
-            self._vm.update_dependent_ui_states()
-
-    @pyqtSlot(str, bool)  # type: ignore[misc]
-    def _update_log_scale_enabled_state(self, dim_prefix: str, enabled: bool) -> None:  # noqa: FBT001
-        """Updates the enabled state of a specific dimension's log scale checkbox.
-
-        Args:
-            dim_prefix: The dimension prefix ("x", "y", or "z").
-            enabled: Whether the log scale checkbox should be enabled.
-        """
-        if dim_prefix == "x":
-            self._x_range_selector_widget.set_log_scale_enabled(enabled=enabled)
-        elif dim_prefix == "y":
-            self._y_range_selector_widget.set_log_scale_enabled(enabled=enabled)
-        elif dim_prefix == "z":
-            self._z_range_selector_widget.set_log_scale_enabled(enabled=enabled)
-
-    @pyqtSlot(str, bool)  # type: ignore[misc]
-    def _update_base_parameter_enabled_state(self, param_name: str, enabled: bool) -> None:  # noqa: FBT001
-        """Updates the enabled state of a base physical parameter spinbox.
-
-        Args:
-            param_name: The parameter name ("epsilon_r", "lambda_tf", or "mu_minus").
-            enabled: Whether the spinbox should be enabled.
-        """
-        if param_name == "epsilon_r":
-            self.epsilon_r_spinbox.setEnabled(enabled)
-        elif param_name == "lambda_tf":
-            self.lambda_tf_spinbox.setEnabled(enabled)
-        elif param_name == "mu_minus":
-            self.mu_minus_spinbox.setEnabled(enabled)
 
     def _apply_styles(self) -> None:
         """Applies stylesheets for a consistent look and feel using theme constants."""
@@ -628,116 +534,95 @@ class Settings(QWidget):  # type: ignore[misc]
             }}
         """)
 
-    @pyqtSlot(ApplicationSettingsModel)  # type: ignore[misc]
+    @pyqtSlot(ApplicationSettingsModel)
     def populate_settings(self, settings_model: ApplicationSettingsModel) -> None:
         """Populates the UI controls with values from the ApplicationSettingsModel.
 
         Args:
             settings_model: The settings model to populate from.
         """
-        for widget in self._signal_blocked_widgets:
-            widget.blockSignals(True)  # noqa: FBT003
-
-        try:
+        with ExitStack() as blockers:
+            for widget in self._signal_blocked_widgets:
+                blockers.enter_context(QSignalBlocker(widget))
             # Physical Simulation
-            self.engine_combo.setCurrentIndex(self.engine_combo.findData(settings_model.physical_simulation.engine))
+            self.engine_combo.setCurrentText(settings_model.physical_simulation.engine.value)
             self.epsilon_r_spinbox.setValue(settings_model.physical_simulation.epsilon_r)
             self.lambda_tf_spinbox.setValue(settings_model.physical_simulation.lambda_tf)
             self.mu_minus_spinbox.setValue(settings_model.physical_simulation.mu_minus)
 
             # Gate Function
-            self.boolean_function_combo.setCurrentIndex(
-                self.boolean_function_combo.findData(settings_model.gate_function.boolean_function)
-            )
-            if settings_model.gate_function.input_signal_encoding == InputSignalEncoding.DISTANCE.value:
+            self.boolean_function_combo.setCurrentText(settings_model.gate_function.boolean_function.value)
+            if settings_model.gate_function.input_signal_encoding == InputSignalEncoding.DISTANCE:
                 self.distance_encoding_radio.setChecked(True)
             else:
                 self.presence_encoding_radio.setChecked(True)
 
             # Operational Domain
             op_domain_settings = settings_model.operational_domain
-            idx = self.algorithm_combo.findData(op_domain_settings.algorithm)
-            if idx != -1:
-                self.algorithm_combo.setCurrentIndex(idx)
-            else:
-                # Fallback: try to match by value string
-                for i in range(self.algorithm_combo.count()):
-                    if self.algorithm_combo.itemText(i) == op_domain_settings.algorithm:
-                        self.algorithm_combo.setCurrentIndex(i)
-                        break
-                else:  # Fallback to first item if no match
-                    logger.warning(
-                        "Algorithm %s from model not found in combo. Using default for display.",
-                        op_domain_settings.algorithm,
-                    )
-                    self.algorithm_combo.setCurrentIndex(0)
+            self.algorithm_combo.setCurrentText(op_domain_settings.algorithm.value)
+            contour_index = self.algorithm_combo.findText(OperationalDomainAlgorithm.CONTOUR_TRACING.value)
+            self._set_option_enabled(self.algorithm_combo, contour_index, enabled=not op_domain_settings.is_3d)
             self.random_samples_spinbox.setValue(op_domain_settings.random_samples)
+            self.random_samples_spinbox.setEnabled(
+                op_domain_settings.algorithm != OperationalDomainAlgorithm.GRID_SEARCH
+            )
 
-            if op_domain_settings.operational_condition == OperationalCondition.TOLERATE_KINKS.value:
+            swept = op_domain_settings.swept_dimensions
+            self.epsilon_r_spinbox.setEnabled(SweepDimension.EPSILON_R not in swept)
+            self.lambda_tf_spinbox.setEnabled(SweepDimension.LAMBDA_TF not in swept)
+            self.mu_minus_spinbox.setEnabled(SweepDimension.MU_MINUS not in swept)
+
+            if op_domain_settings.operational_condition == OperationalCondition.TOLERATE_KINKS:
                 self.tolerate_kinks_radio.setChecked(True)
             else:
                 self.reject_kinks_radio.setChecked(True)
 
             # Sweep Parameters
-            self._populate_sweep_dimension_ui("x", op_domain_settings.x_sweep)
-            self._populate_sweep_dimension_ui("y", op_domain_settings.y_sweep)
-            self._populate_sweep_dimension_ui("z", op_domain_settings.z_sweep)
-
-        finally:
-            for widget in self._signal_blocked_widgets:
-                widget.blockSignals(False)  # noqa: FBT003
-
-        self._vm.update_dependent_ui_states()
-
-    def _populate_sweep_dimension_ui(self, prefix: str, sweep_model: SweepDimensionModel) -> None:
-        """Populates a specific sweep dimension's UI controls.
-
-        Args:
-            prefix: The dimension prefix ("x", "y", or "z").
-            sweep_model: The SweepDimensionModel for the dimension.
-        """
-        if prefix == "x":
-            param_combo = self._x_param_combo
-            range_selector = self._x_range_selector_widget
-            default_dim_value = SweepDimension.EPSILON_R.value
-        elif prefix == "y":
-            param_combo = self._y_param_combo
-            range_selector = self._y_range_selector_widget
-            default_dim_value = SweepDimension.LAMBDA_TF.value
-        elif prefix == "z":
-            param_combo = self._z_param_combo
-            range_selector = self._z_range_selector_widget
-            default_dim_value = SweepDimension.NONE.value
-        else:
-            return
-
-        current_dim_idx = param_combo.findData(sweep_model.dimension)
-        if current_dim_idx == -1:
-            logger.warning(
-                "Dimension %s from model not found in %s-axis combo. Using default %s for display.",
-                sweep_model.dimension,
-                prefix.upper(),
-                default_dim_value,
+            self._populate_sweep_dimension_ui(
+                self._x_param_combo, self._x_range_selector_widget, op_domain_settings.x_sweep, op_domain_settings
             )
-            param_combo.setCurrentIndex(param_combo.findData(default_dim_value))
-        else:
-            param_combo.setCurrentIndex(current_dim_idx)
+            self._populate_sweep_dimension_ui(
+                self._y_param_combo, self._y_range_selector_widget, op_domain_settings.y_sweep, op_domain_settings
+            )
+            self._populate_sweep_dimension_ui(
+                self._z_param_combo, self._z_range_selector_widget, op_domain_settings.z_sweep, op_domain_settings
+            )
 
-        dimension_enum_member = SweepDimension(sweep_model.dimension)
-        self._configure_range_selector_for_dimension(range_selector, dimension_enum_member)
+    @staticmethod
+    def _set_option_enabled(combo: QComboBox, index: int, *, enabled: bool) -> None:
+        """Update a row in the combo box's standard item model."""
+        model = combo.model()
+        if isinstance(model, QStandardItemModel):
+            item = model.item(index)
+            if item is not None:
+                item.setEnabled(enabled)
 
+    def _populate_sweep_dimension_ui(
+        self,
+        param_combo: QComboBox,
+        range_selector: RangeSelectorWidget,
+        sweep_model: SweepDimensionModel,
+        domain: OperationalDomainSettingsModel,
+    ) -> None:
+        """Show the selected dimension and the range allowed for this axis."""
+        dimension = sweep_model.dimension
+        param_combo.setCurrentIndex(param_combo.findData(dimension.value))
+        occupied = domain.swept_dimensions - {dimension}
+        for index in range(param_combo.count()):
+            self._set_option_enabled(param_combo, index, enabled=param_combo.itemData(index) not in occupied)
+        self._configure_range_selector_for_dimension(range_selector, dimension)
         range_selector.set_values(
             sweep_model.parameter_range.min_val,
             sweep_model.parameter_range.max_val,
             sweep_model.parameter_range.step_size,
         )
 
-        range_selector.set_log_scale_checked(checked=sweep_model.parameter_range.scale == AxisScale.LOGARITHMIC.value)
+        range_selector.set_log_scale_checked(checked=sweep_model.parameter_range.scale == AxisScale.LOGARITHMIC)
 
-        is_z_and_none = prefix == "z" and sweep_model.dimension == SweepDimension.NONE.value
-        is_xy_and_none = prefix in {"x", "y"} and sweep_model.dimension == SweepDimension.NONE.value
-
-        range_selector.setEnabled(not (is_z_and_none or is_xy_and_none))
+        range_selector.setEnabled(dimension != SweepDimension.NONE)
+        range_selector.set_log_scale_enabled(enabled=domain.allows_log_scale(sweep_model))
+        range_selector.min_spinbox.setMaximum(sweep_model.parameter_range.max_val)
+        range_selector.max_spinbox.setMinimum(sweep_model.parameter_range.min_val)
 
     @staticmethod
     def _configure_range_selector_for_dimension(selector: RangeSelectorWidget, dimension: SweepDimension) -> None:
@@ -751,10 +636,7 @@ class Settings(QWidget):  # type: ignore[misc]
             selector.set_spinbox_ranges(
                 min_val_range=(-2.0, 2.0), max_val_range=(-2.0, 2.0), step_val_range=(0.0001, 1.0)
             )
-            # Default mu_ values: -0.5, -0.1, step 0.01
-            # min/max_decimals=2 for e.g. -0.50, -0.10
-            # step_decimals=3 for e.g. 0.010 (allows finer adjustment if step_step is 0.001)
-            selector.set_spinbox_decimals(min_decimals=2, max_decimals=2, step_decimals=3)
+            selector.set_spinbox_decimals(min_decimals=2, max_decimals=2, step_decimals=4)
             selector.set_spinbox_single_steps(min_step=0.01, max_step=0.01, step_step=0.001)
         elif dimension == SweepDimension.NONE:
             selector.set_spinbox_ranges(min_val_range=(0.0, 0.0), max_val_range=(0.0, 0.0), step_val_range=(0.0, 0.0))
@@ -766,31 +648,3 @@ class Settings(QWidget):  # type: ignore[misc]
             )
             selector.set_spinbox_decimals(min_decimals=2, max_decimals=2, step_decimals=2)
             selector.set_spinbox_single_steps(min_step=0.1, max_step=0.1, step_step=0.01)
-
-    @staticmethod
-    def _update_log_scale_availability(
-        selector: RangeSelectorWidget, min_val: float, max_val: float, *, is_3d_sweep_active: bool
-    ) -> None:
-        """Enables or disables the log scale checkbox.
-
-        Args:
-            selector: The RangeSelectorWidget to update.
-            min_val: The minimum value for the sweep.
-            max_val: The maximum value for the sweep.
-            is_3d_sweep_active: Whether a 3D sweep is active.
-        """
-        can_log_based_on_range = min_val > 0 and max_val > 0
-        log_enabled = can_log_based_on_range and not is_3d_sweep_active
-        selector.set_log_scale_enabled(enabled=log_enabled)
-
-    def _on_run_button_clicked(self) -> None:
-        """Emit the run_simulation_clicked signal when the run button is clicked."""
-        self.run_simulation_clicked.emit()
-
-    def disable_run_button(self) -> None:
-        """Disable or enable the settings UI and run button during simulation."""
-        self.run_button.setDisabled(True)
-
-    def enable_run_button(self) -> None:
-        """Enable the run button (for rerun scenarios)."""
-        self.run_button.setEnabled(True)
