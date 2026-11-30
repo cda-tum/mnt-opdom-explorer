@@ -8,7 +8,14 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QMetaObject, QObject, QThreadPool, pyqtSignal, pyqtSlot
 
-from ..models import ApplicationSettingsModel, AxisScale, LayoutModel, OperationalDomainPlotOptions, SweepDimension
+from ..models import (
+    ApplicationSettingsModel,
+    AxisScale,
+    BooleanFunction,
+    LayoutModel,
+    OperationalDomainPlotOptions,
+    SweepDimension,
+)
 from ..tasks import LoadFileTask
 from .layout_preview import LayoutPreviewViewModel
 from .operational_domain import OperationalDomainViewModel
@@ -125,6 +132,9 @@ class MainWindowViewModel(QObject):
             return
         self._load_signals = None
         self.welcome_vm.reset_loading_state()
+        tokens = self.current_file_name.partition(".")[0].upper().split("_")
+        gate = next((token for token in tokens if token in BooleanFunction.__members__), BooleanFunction.AND.value)
+        self.settings_vm.set_boolean_function(gate)
         self._set_status(f"Visualizations ready for {self.current_file_name}.")
         self.settings_requested.emit()
 

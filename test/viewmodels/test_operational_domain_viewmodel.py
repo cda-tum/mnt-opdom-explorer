@@ -6,9 +6,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
+import numpy as np
+import pytest
+from matplotlib.figure import Figure
 from PyQt6.QtCore import QThreadPool
 
-from mnt.ode.models import ApplicationSettingsModel, LayoutModel, OperationalDomainPlotOptions, SweepDimension
+from mnt.ode.models import (
+    ApplicationSettingsModel,
+    LayoutModel,
+    OperationalDomainPlotOptions,
+    ParameterRangeModel,
+    SweepDimension,
+    SweepDimensionModel,
+)
+from mnt.ode.services import OperationalDomainService, SQDFileService
 from mnt.ode.viewmodels.operational_domain import OperationalDomainViewModel
 from mnt.ode.views.operational_domain import OperationalDomainView
 
@@ -30,6 +41,8 @@ def test_inspect_processed_domain(qtbot: QtBot) -> None:
     with patch.object(vm._process, "start_point") as start:
         view.plot_clicked.emit(2.0, 3.0)
         view.plot_clicked.emit(4.0, 5.0)
+        assert view._ax is not None
+        assert view._ax.texts[-1].get_text() == "(2.00, 3.00)"
         start.assert_called_once_with(
             layout,
             settings,
@@ -57,6 +70,66 @@ def test_inspect_processed_domain(qtbot: QtBot) -> None:
         assert ready.args == [[None, b"svg"]]
     vm.clear_highlight()
     assert view._highlight_dot is None
+
+
+@pytest.mark.parametrize(
+    ("clicked", "snapped"),
+    [
+        ((-0.3098, 1.42), (-0.3096, 1.33)),  # Exact X midpoint selects the higher grid coordinate.
+        ((-0.32, 1.69), (-0.31, 1.53)),  # The Y maximum falls between steps.
+        ((-0.29, 1.0), (-0.30, 1.13)),
+    ],
+)
+def test_point_inspection_uses_configured_grid(
+    qtbot: QtBot, clicked: tuple[float, float], snapped: tuple[float, float]
+) -> None:
+    """The simulation, plot marker and label must agree on the selected grid point."""
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=None)
+    settings = ApplicationSettingsModel()
+    domain = settings.operational_domain
+    domain.x_sweep = SweepDimensionModel(
+        dimension=SweepDimension.MU_MINUS,
+        parameter_range=ParameterRangeModel(min_val=-0.31, max_val=-0.30, step_size=0.0004),
+    )
+    domain.y_sweep = SweepDimensionModel(
+        dimension=SweepDimension.EPSILON_R,
+        parameter_range=ParameterRangeModel(min_val=1.13, max_val=1.69, step_size=0.2),
+    )
+    options = OperationalDomainPlotOptions(x_param=domain.x_sweep.dimension, y_param=domain.y_sweep.dimension)
+    vm = OperationalDomainViewModel(layout, settings, options)
+    view = OperationalDomainView(vm)
+    qtbot.addWidget(view)
+    figure = Figure()
+    axes = figure.add_subplot()
+    vm._on_plot_task_finished(figure, "")
+
+    with patch.object(vm._process, "start_point") as start:
+        view.plot_clicked.emit(*clicked)
+    point = start.call_args.args[2]
+    selected = (point[SweepDimension.MU_MINUS], point[SweepDimension.EPSILON_R])
+    assert selected == pytest.approx(snapped)
+    assert point[SweepDimension.LAMBDA_TF] == settings.physical_simulation.lambda_tf
+    assert tuple(np.asarray(axes.collections[-1].get_offsets())[0]) == selected
+    label = axes.texts[-1]
+    assert label.get_position() == selected
+    assert tuple(map(float, label.get_text().strip("()").split(","))) == snapped
+
+
+def test_inspection_bounds_match_the_native_grid(qtbot: QtBot) -> None:
+    """The native grid includes an endpoint within its tolerance and drops one just outside."""
+    layout = SQDFileService.load_layout(Path(__file__).resolve().parents[1] / "resources" / "or_gate.sqd")
+    settings = ApplicationSettingsModel()
+    x = ParameterRangeModel(min_val=5.1, max_val=5.3999995, step_size=0.1)
+    y = ParameterRangeModel(min_val=4.8, max_val=4.999998, step_size=0.1)
+    settings.operational_domain.x_sweep.parameter_range = x
+    settings.operational_domain.y_sweep.parameter_range = y
+    native = OperationalDomainService.calculate_operational_domain(layout, settings).op_domain
+    endpoint = max(tuple(point.get_parameters()) for point in native)
+    vm = OperationalDomainViewModel(layout, settings, OperationalDomainPlotOptions())
+    vm._on_plot_task_finished(Figure(), "")
+    with patch.object(vm._process, "start_point"), qtbot.waitSignal(vm.highlight_point_changed) as selected:
+        vm.on_plot_clicked(x.max_val, y.max_val)
+    assert tuple(selected.args[:2]) == pytest.approx(endpoint, abs=1e-14, rel=0)
 
 
 def test_failed_domain_and_plot_can_be_retried(qtbot: QtBot) -> None:

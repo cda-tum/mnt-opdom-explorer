@@ -9,7 +9,7 @@ from matplotlib import rc_context
 
 from mnt.ode.models import InputSignalEncoding, LayoutModel, LayoutVisualizationOptions
 from mnt.ode.services import LayoutVisualizationError, LayoutVisualizationService
-from mnt.pyfiction import charge_distribution_surface_111, sidb_111_lattice, sidb_technology
+from mnt.pyfiction import charge_distribution_surface_111, sidb_111_lattice, sidb_charge_state, sidb_technology
 
 
 def test_si111_input_and_charge_previews_share_pattern_labels() -> None:
@@ -20,7 +20,10 @@ def test_si111_input_and_charge_previews_share_pattern_labels() -> None:
     lattice.assign_cell_type((9, 8), sidb_technology.cell_type.NORMAL)
     layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=lattice)
     charges = charge_distribution_surface_111(lattice)
-    options = LayoutVisualizationOptions(show_grid_dots=False, negative_charge_color="#123456")
+    charges.assign_charge_state((9, 8), sidb_charge_state.POSITIVE)
+    options = LayoutVisualizationOptions(
+        show_grid_dots=False, negative_charge_color="#123456", positive_charge_color="#345678"
+    )
 
     with rc_context({"svg.fonttype": "none"}):
         count, selected = LayoutVisualizationService.create_layout_preview(layout, InputSignalEncoding.PRESENCE, 1)
@@ -35,6 +38,7 @@ def test_si111_input_and_charge_previews_share_pattern_labels() -> None:
     assert charged is not None
     assert b">1</text>" in charged
     assert b"#123456" in charged
+    assert b"#345678" in charged
 
 
 @pytest.mark.parametrize("index", [-1, 4])

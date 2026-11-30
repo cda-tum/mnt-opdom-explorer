@@ -1,4 +1,4 @@
-"""Error payloads used to finish background file and preview requests."""
+"""Payloads delivered by background file, preview and plot tasks."""
 
 from __future__ import annotations
 
@@ -6,9 +6,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
-from mnt.ode.models import InputSignalEncoding, LayoutModel
+import numpy as np
+from matplotlib.figure import Figure
+
+from mnt.ode.models import InputSignalEncoding, LayoutModel, OperationalDomainPlotOptions
 from mnt.ode.services import LayoutVisualizationService, SQDFileService
-from mnt.ode.tasks import GenerateLayoutPreviewTask, LoadFileTask
+from mnt.ode.tasks import GenerateLayoutPreviewTask, LoadFileTask, PlotOperationalDomainTask
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
@@ -31,3 +34,49 @@ def test_preview_error_returns_empty_selection(qtbot: QtBot) -> None:
     with qtbot.waitSignal(task.signals.finished) as done:
         task.run()
     assert done.args == [0, None, "SiDB layout cannot be None."]
+
+
+def test_loaded_file_can_preview_last_input(qtbot: QtBot) -> None:
+    """The layout returned by a file task can be passed directly to a preview task."""
+    path = Path(__file__).parent / "resources" / "or_gate.sqd"
+    load = LoadFileTask(SQDFileService(), str(path))
+    with qtbot.waitSignal(load.signals.finished) as loaded:
+        load.run()
+    layout, source, error = loaded.args
+    assert isinstance(layout, LayoutModel)
+    assert layout.source_file_path == path
+    assert (source, error) == (str(path), "")
+    preview = GenerateLayoutPreviewTask(LayoutVisualizationService(), layout, InputSignalEncoding.DISTANCE, 3)
+    with qtbot.waitSignal(preview.signals.finished) as rendered:
+        preview.run()
+    count, svg, error = rendered.args
+    assert (count, error) == (4, "")
+    assert b"<svg" in svg
+
+
+def test_missing_file_returns_loader_message(qtbot: QtBot, tmp_path: Path) -> None:
+    """A missing file preserves the actionable error from the SQD loader."""
+    path = str(tmp_path / "missing.sqd")
+    task = LoadFileTask(SQDFileService(), path)
+    with qtbot.waitSignal(task.signals.finished) as done:
+        task.run()
+    assert done.args == [None, path, f"File not found: {path}"]
+
+
+def test_plot_task_emits_figure(qtbot: QtBot) -> None:
+    """The plot task delivers a figure containing the worker's operational point."""
+    task = PlotOperationalDomainTask(b"epsilon_r,lambda_tf,operational status\n3,2,1\n", OperationalDomainPlotOptions())
+    with qtbot.waitSignal(task.signals.finished) as done:
+        task.run()
+    figure, error = done.args
+    assert not error
+    assert isinstance(figure, Figure)
+    np.testing.assert_equal(figure.axes[0].lines[0].get_xydata(), [[3.0, 2.0]])
+
+
+def test_plot_task_reports_missing_csv_axis(qtbot: QtBot) -> None:
+    """The view receives the missing column name in place of a figure."""
+    task = PlotOperationalDomainTask(b"epsilon_r,operational status\n3,1\n", OperationalDomainPlotOptions())
+    with qtbot.waitSignal(task.signals.finished) as done:
+        task.run()
+    assert done.args == [None, "Required columns missing from data: lambda_tf"]

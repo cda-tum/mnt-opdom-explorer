@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
+from math import floor
 from typing import TYPE_CHECKING
 
 from matplotlib.figure import Figure
@@ -12,7 +14,26 @@ from ..simulation_process import NativeSimulationProcess
 from ..tasks import PlotOperationalDomainTask
 
 if TYPE_CHECKING:
-    from ..models import ApplicationSettingsModel, LayoutModel
+    from ..models import ApplicationSettingsModel, LayoutModel, ParameterRangeModel
+
+
+def _snap_to_grid(value: float, sweep: ParameterRangeModel) -> float:
+    """Return the nearest in-range sweep coordinate, choosing the higher one at a midpoint."""
+    minimum, maximum, step = sweep.min_val, sweep.max_val, sweep.step_size
+    # Match pyfiction's num_steps and ERROR_MARGIN when the last step overshoots.
+    last_index = floor((maximum - minimum) / step + 0.5)
+    if minimum + last_index * step - maximum > 1e-6:
+        last_index -= 1
+    # Decimal input preserves midpoint ties from the settings controls.
+    offset = (Decimal(str(value)) - Decimal(str(minimum))) / Decimal(str(step))
+    index = int(offset.to_integral_value(rounding=ROUND_HALF_UP))
+    return minimum + min(max(index, 0), last_index) * step
+
+
+def _label_decimals(sweep: ParameterRangeModel) -> int:
+    """Return the number of decimal places needed for the grid's origin and spacing."""
+    decimals = (f"{Decimal(str(value)):f}".partition(".")[2] for value in (sweep.min_val, sweep.step_size))
+    return max(2, *(len(fraction) for fraction in decimals))
 
 
 class OperationalDomainViewModel(QObject):
@@ -58,6 +79,12 @@ class OperationalDomainViewModel(QObject):
         self._process.failed.connect(self._on_process_failed)
 
     @property
+    def point_label_decimals(self) -> tuple[int, int]:
+        """Decimal places needed to label a selected point on each axis."""
+        sweep = self._settings.operational_domain
+        return _label_decimals(sweep.x_sweep.parameter_range), _label_decimals(sweep.y_sweep.parameter_range)
+
+    @property
     def is_clickable(self) -> bool:
         """A completed 2D plot accepts a new point once the previous inspection finishes."""
         return (
@@ -99,9 +126,12 @@ class OperationalDomainViewModel(QObject):
         """Inspect the physical parameters at the clicked coordinates."""
         if not self.is_clickable:
             return
+        sweep = self._settings.operational_domain
+        x = _snap_to_grid(raw_x, sweep.x_sweep.parameter_range)
+        y = _snap_to_grid(raw_y, sweep.y_sweep.parameter_range)
         self._point_running = True
         self.layout_visualization_reset_requested.emit()
-        self.highlight_point_changed.emit(raw_x, raw_y, self._plot_options)
+        self.highlight_point_changed.emit(x, y, self._plot_options)
         self.status_progress_requested.emit(0, "Simulating selected point...")
         physical = self._settings.physical_simulation
         point = {
@@ -109,8 +139,8 @@ class OperationalDomainViewModel(QObject):
             SweepDimension.LAMBDA_TF: physical.lambda_tf,
             SweepDimension.MU_MINUS: physical.mu_minus,
         }
-        point[self._plot_options.x_param] = raw_x
-        point[self._plot_options.y_param] = raw_y
+        point[sweep.x_sweep.dimension] = x
+        point[sweep.y_sweep.dimension] = y
         self._process.start_point(self._layout_model, self._settings, point)
 
     @pyqtSlot(int, str)

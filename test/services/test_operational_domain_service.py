@@ -215,6 +215,18 @@ def test_calculate_grid_search_success(
     assert isinstance(call_args[2], mock_fiction_classes["op_domain_params"].return_value.__class__)
 
 
+def test_grid_search_requires_an_active_sweep(
+    gate_layout: LayoutModel, default_settings: ApplicationSettingsModel, mock_fiction_classes: dict[str, Mock]
+) -> None:
+    """Clearing both axes after constructing settings fails before a native search starts."""
+    settings = default_settings.operational_domain
+    settings.x_sweep = SweepDimensionModel.for_dimension(SweepDimension.NONE)
+    settings.y_sweep = SweepDimensionModel.for_dimension(SweepDimension.NONE)
+    with pytest.raises(OperationalDomainError, match="Invalid number of sweep dimensions: 0"):
+        OperationalDomainService.calculate_operational_domain(gate_layout, default_settings)
+    mock_fiction_classes["grid_search"].assert_not_called()
+
+
 def test_calculate_random_sampling_success(
     service: OperationalDomainService,
     gate_layout: LayoutModel,

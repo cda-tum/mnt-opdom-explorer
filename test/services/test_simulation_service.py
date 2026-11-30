@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
@@ -23,10 +24,30 @@ from mnt.pyfiction import (
     sidb_100_lattice,
     sidb_111_lattice,
     sidb_simulation_result_100,
+    sidb_simulation_result_111,
+    sidb_technology,
 )
 
 # Path to the module being tested
 MODULE_PATH = "mnt.ode.services.simulation_service"
+
+
+def test_native_si111_simulation_returns_all_four_input_patterns() -> None:
+    """Each input selection on a Si(111) lattice produces a native Si(111) ground state."""
+    lattice = sidb_111_lattice((30, 8))
+    for x, cell_type in (
+        (3, sidb_technology.cell_type.INPUT),
+        (13, sidb_technology.cell_type.INPUT),
+        (23, sidb_technology.cell_type.OUTPUT),
+    ):
+        lattice.assign_cell_type((x, 4), cell_type)
+        lattice.assign_cell_type((x + 2, 4), cell_type)
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=lattice)
+    result = SimulationService.run_simulation_at_point(layout, ApplicationSettingsModel(), {})
+    assert set(result.results) == set(result.operational_patterns) == {0, 1, 2, 3}
+    for pattern in result.results.values():
+        assert isinstance(pattern, sidb_simulation_result_111)
+        assert pattern.groundstates()
 
 
 # --- Fixtures ---

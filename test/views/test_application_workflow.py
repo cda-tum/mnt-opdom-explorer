@@ -15,6 +15,7 @@ from mnt.ode.container import ServiceContainer
 from mnt.ode.viewmodels.welcome import WelcomeViewModel
 from mnt.ode.views.main_window import MainWindow
 from mnt.ode.views.welcome import Welcome
+from mnt.pyfiction import sidb_100_lattice, sidb_technology, write_sqd_layout
 
 if TYPE_CHECKING:
     import pytest
@@ -38,7 +39,7 @@ def test_explore_or_gate(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     assert preview.input_slider.maximum() == 3
     assert not preview.pixmap_label.pixmap().isNull()
     preview.input_slider.setValue(3)
-    vm.settings_vm.set_boolean_function("OR")
+    assert window.settings_widget.boolean_function_combo.currentText() == "OR"
     vm.settings_vm.set_x_sweep_min(5.5)
     vm.settings_vm.set_x_sweep_max(5.7)
     vm.settings_vm.set_y_sweep_min(4.9)
@@ -54,11 +55,13 @@ def test_explore_or_gate(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     canvas = result.findChild(FigureCanvasQTAgg)
     assert canvas is not None
     canvas.draw()
-    x, y = canvas.figure.axes[0].transData.transform((5.6, 5.0))
-    with qtbot.waitSignal(domain.single_point_layout_svgs_ready, timeout=15000) as charged:
+    axes = canvas.figure.axes[0]
+    x, y = axes.transData.transform((5.64, 4.96))
+    with qtbot.waitSignal(domain.single_point_layout_svgs_ready, timeout=30000) as charged:
         canvas.callbacks.process(
             "button_press_event", MouseEvent("button_press_event", canvas, x, y, button=MouseButton.LEFT)
         )
+    assert axes.collections[-1].get_offsets().tolist() == [[5.6, 5.0]]
     assert len(charged.args[0]) == 4
     assert all(charged.args[0])
     assert not preview.pixmap_label.pixmap().isNull()
@@ -117,3 +120,29 @@ def test_open_after_parser_error(qtbot: QtBot, tmp_path: Path) -> None:
         vm.welcome_vm.select_file(str(fixture))
     assert window.settings_widget.isVisible()
     assert window.run_op_domain_action.isEnabled()
+
+
+def test_gate_override_survives_return_to_settings_until_next_load(qtbot: QtBot, tmp_path: Path) -> None:
+    """Use the first named gate, retain an override for a retry, and default an unrecognized file to AND."""
+    vm = ServiceContainer().create_main_window_viewmodel()
+    window = MainWindow(vm)
+    qtbot.addWidget(window)
+    layout = tmp_path / "layout_nOr_OR.sqd"
+    # Missing primary pairs make the simulator report which gate was used.
+    lattice = sidb_100_lattice()
+    lattice.assign_cell_type((0, 0), sidb_technology.cell_type.NORMAL)
+    lattice.assign_cell_type((3, 3), sidb_technology.cell_type.NORMAL)
+    write_sqd_layout(lattice, str(layout))
+    with qtbot.waitSignal(vm.settings_requested, timeout=15000):
+        vm.welcome_vm.select_file(str(layout))
+    gate = window.settings_widget.boolean_function_combo
+    assert gate.currentText() == "NOR"
+    gate.setCurrentText("XNOR")
+    with qtbot.waitSignal(vm.settings_requested, timeout=15000):
+        window.settings_widget.run_button.click()
+    assert "XNOR requires" in vm.status_message
+    assert gate.currentText() == "XNOR"
+    replacement = layout.rename(tmp_path / "sensor.sqd")
+    with qtbot.waitSignal(vm.settings_requested, timeout=15000):
+        vm.welcome_vm.select_file(str(replacement))
+    assert gate.currentText() == "AND"

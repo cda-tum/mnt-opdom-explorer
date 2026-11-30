@@ -324,16 +324,20 @@ def test_create_charge_distribution_svgs_ignores_qt_thread_pool(
     thread_pool.start.assert_not_called()
 
 
+@pytest.mark.parametrize("status_field", ["operational_statuses", "kink_statuses"])
 def test_create_charge_distribution_svgs_mismatched_lengths(
-    mock_layout_100: Mock, mock_charge_layout_100: Mock
+    mock_layout_100: Mock, mock_charge_layout_100: Mock, status_field: str
 ) -> None:
     """Test error when status list length doesn't match charge layouts."""
     charge_layouts = [mock_charge_layout_100]
     op_statuses = [operational_status.OPERATIONAL, operational_status.NON_OPERATIONAL]
 
-    with pytest.raises(LayoutVisualizationError, match=r"Length of operational_statuses must match charge_layouts\."):
+    with pytest.raises(LayoutVisualizationError, match=rf"Length of {status_field} must match charge_layouts\."):
         LayoutVisualizationService.create_charge_distribution_svgs(
-            original_layout=mock_layout_100, charge_layouts=charge_layouts, operational_statuses=op_statuses
+            original_layout=mock_layout_100,
+            charge_layouts=charge_layouts,
+            operational_statuses=op_statuses if status_field == "operational_statuses" else None,
+            kink_statuses=op_statuses if status_field == "kink_statuses" else None,
         )
 
 
@@ -465,6 +469,18 @@ def test_many_inputs_render_only_selected_pattern(
     mock_plt["figure"].assert_called_once()
 
 
+def test_missing_input_layout_preserves_other_preview(
+    mock_layout_model: LayoutModel, mock_fiction_funcs: dict[str, Mock], mock_plt: dict[str, Mock]
+) -> None:
+    """A missing layout in the native iterator leaves its slot empty without losing the next input."""
+    get_layout = mock_fiction_funcs["iter_instance"].__getitem__.return_value.get_layout
+    get_layout.side_effect = [None, mock_layout_model.sidb_layout]
+    missing, available = LayoutVisualizationService.create_layout_svgs(mock_layout_model, InputSignalEncoding.DISTANCE)
+    assert missing is None
+    assert available is not None
+    mock_plt["figure"].assert_called_once()
+
+
 def test_charge_preview_survives_input_label_failure(
     mock_layout_100: Mock, mock_charge_layout_100: Mock, mock_fiction_funcs: dict[str, Mock], mock_plt: dict[str, Mock]
 ) -> None:
@@ -475,3 +491,29 @@ def test_charge_preview_survives_input_label_failure(
     assert svg is not None
     mock_plt["fig"].savefig.assert_called_once()
     mock_plt["ax"].text.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["detection failed", "outside layout"])
+def test_charge_preview_survives_missing_annotations(
+    mock_layout_100: Mock,
+    mock_charge_layout_100: Mock,
+    mock_fiction_funcs: dict[str, Mock],
+    mock_plt: dict[str, Mock],
+    reason: str,
+) -> None:
+    """Unreadable or out-of-bounds BDL pairs omit annotations and preserve the charge markers."""
+    if reason == "detection failed":
+        mock_fiction_funcs["detect_pairs"].side_effect = RuntimeError(reason)
+    else:
+        mock_layout_100.is_within_bounds.return_value = False
+    mock_charge_layout_100.cells.return_value = [offset_coordinate(1, 1)]
+    (svg,) = LayoutVisualizationService.create_charge_distribution_svgs(
+        mock_layout_100,
+        [mock_charge_layout_100],
+        operational_statuses=[operational_status.OPERATIONAL],
+        options=LayoutVisualizationOptions(show_grid_dots=False),
+    )
+    assert svg is not None
+    mock_plt["ax"].plot.assert_called_once()
+    mock_plt["ax"].text.assert_not_called()
+    mock_plt["ax"].add_patch.assert_not_called()

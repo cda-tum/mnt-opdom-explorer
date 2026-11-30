@@ -209,7 +209,8 @@ class OperationalDomainView(QWidget):
             )
 
             # Add text label
-            label_text = f"({x:.2f}, {y:.2f})"
+            x_decimals, y_decimals = self._vm.point_label_decimals
+            label_text = f"({x:.{x_decimals}f}, {y:.{y_decimals}f})"
             self._highlight_label = self._ax.text(
                 x,
                 y,

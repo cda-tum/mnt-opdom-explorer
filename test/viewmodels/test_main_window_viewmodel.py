@@ -81,6 +81,26 @@ def test_preview_failure_can_retry(window: tuple[MainWindow, MainWindowViewModel
     assert pool.start.call_count == 3
 
 
+def test_retired_file_cannot_select_gate_for_replacement(window: tuple[MainWindow, MainWindowViewModel, Mock]) -> None:
+    """Duplicate opens and late file completions cannot replace the active request or start a run."""
+    widget, vm, pool = window
+    old = Path("old_XOR.sqd")
+    vm.load_sqd_file(str(old))
+    load = pool.start.call_args.args[0]
+    vm.load_sqd_file("duplicate.sqd")
+    vm.settings_vm.request_run_simulation()
+    assert pool.start.call_count == 1
+    assert widget.operational_domain_plot_widget is None
+
+    vm.go_to_welcome()
+    vm.load_sqd_file("replacement_NOR.sqd")
+    load.signals.finished.emit(LayoutModel(source_file_path=old, sidb_layout=None), str(old), "")
+    assert pool.start.call_count == 2
+    assert not vm.current_file_name
+    assert vm.is_busy
+    assert widget.settings_widget.boolean_function_combo.currentText() == "AND"
+
+
 def test_invalid_replacement_keeps_active_layout(
     window: tuple[MainWindow, MainWindowViewModel, Mock], qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
 ) -> None:

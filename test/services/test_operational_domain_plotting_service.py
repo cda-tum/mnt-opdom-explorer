@@ -30,13 +30,20 @@ def result() -> OperationalDomainResultModel:
     return OperationalDomainResultModel(op_domain=domain)
 
 
-def test_csv_status_and_axes(result: OperationalDomainResultModel, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("x_scale", "y_scale"), [("linear", "linear"), ("log", "linear"), ("linear", "log"), ("log", "log")]
+)
+def test_csv_status_and_axes(result: OperationalDomainResultModel, tmp_path: Path, x_scale: str, y_scale: str) -> None:
     """The serialized worker output retains numeric status tags and named axis order."""
     path = tmp_path / "domain.csv"
     OperationalDomainPlottingService.write_domain_csv(result, path)
     assert set(pd.read_csv(path)["operational status"]) == {0, 1}
-    figure = OperationalDomainPlottingService.plot_csv(path.read_bytes(), OperationalDomainPlotOptions())
-    operational, non_operational = figure.axes[0].lines
+    options = OperationalDomainPlotOptions(x_log=x_scale == "log", y_log=y_scale == "log", title="OR gate")
+    figure = OperationalDomainPlottingService.plot_csv(path.read_bytes(), options)
+    ax = figure.axes[0]
+    assert (ax.xaxis.get_scale(), ax.yaxis.get_scale()) == (x_scale, y_scale)
+    assert ax.get_title() == "OR gate"
+    operational, non_operational = ax.lines
     np.testing.assert_equal(operational.get_xydata(), [[3.0, 2.0]])
     np.testing.assert_equal(non_operational.get_xydata(), [[5.0, 4.0]])
 
@@ -52,10 +59,22 @@ def test_3d_csv() -> None:
     """A 3D CSV is rendered with the selected third dimension."""
     fig = OperationalDomainPlottingService.plot_csv(
         b"mu_minus,epsilon_r,lambda_tf,operational status\n-0.3,3,2,1\n",
-        OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS),
+        OperationalDomainPlotOptions(
+            x_param=SweepDimension.MU_MINUS,
+            y_param=SweepDimension.EPSILON_R,
+            z_param=SweepDimension.LAMBDA_TF,
+            x_range=(-0.5, -0.1),
+            z_range=(1, 4),
+            y_log=True,
+            z_log=True,
+        ),
     )
-    assert fig.axes[0].name == "3d"
-    assert len(fig.axes[0].collections) == 1
+    ax = fig.axes[0]
+    assert ax.name == "3d"
+    assert len(ax.collections) == 1
+    assert ax.yaxis.get_scale() == "log"
+    assert hasattr(ax, "zaxis")
+    assert ax.zaxis.get_scale() == "log"
 
 
 def test_missing_domain_returns_no_figure() -> None:
@@ -74,6 +93,14 @@ def test_export_error(result: OperationalDomainResultModel) -> None:
         pytest.raises(PlottingError, match="Disk full"),
     ):
         OperationalDomainPlottingService.plot_operational_domain(result, OperationalDomainPlotOptions())
+
+
+def test_requested_third_axis_is_absent_from_native_domain(result: OperationalDomainResultModel) -> None:
+    """Direct callers receive the missing column diagnostic from the CSV plotter."""
+    with pytest.raises(PlottingError, match=r"^Required columns missing from data: mu_minus$"):
+        OperationalDomainPlottingService.plot_operational_domain(
+            result, OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS)
+        )
 
 
 @pytest.mark.parametrize(
@@ -108,3 +135,13 @@ def test_calculate_colors() -> None:
     )
     assert colors.shape == (3, 3)
     assert np.all((colors >= 0) & (colors <= 1))
+
+
+def test_invalid_gradient_uses_default_endpoints() -> None:
+    """One invalid custom color restores both endpoints of the default 3D gradient."""
+    colors = OperationalDomainPlottingService._calculate_colors(
+        np.array([1.0, 2.0]),
+        np.array([2.0, 3.0]),
+        OperationalDomainPlotOptions(three_d_color_start="white", three_d_color_end="missing-color"),
+    )
+    np.testing.assert_allclose(colors, np.array([[128, 26, 153], [255, 0, 0]]) / 255)
