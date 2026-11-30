@@ -326,13 +326,11 @@ def test_run_simulation_quicksim_success(
 @patch(f"{MODULE_PATH}.is_operational_params")
 @patch(f"{MODULE_PATH}.quickexact_params")
 @patch(f"{MODULE_PATH}.quickexact")
-@patch(f"{MODULE_PATH}.bdl_input_iterator_params")
 @patch(f"{MODULE_PATH}.bdl_input_iterator_100")
 @patch(f"{MODULE_PATH}.can_positive_charges_occur")
 def test_run_simulation_presence_encoding(
     mock_can_pos_charge: Mock,
     mock_bdl_iterator_cls: Mock,
-    mock_bdl_params_cls: Mock,
     mock_quickexact_func: Mock,
     mock_qe_params_cls: Mock,
     mock_is_op_params_cls: MagicMock,
@@ -348,7 +346,6 @@ def test_run_simulation_presence_encoding(
     mock_can_pos_charge.return_value = False
     mock_qe_params_instance = mock_qe_params_cls.return_value
 
-    mock_bdl_params_instance = mock_bdl_params_cls.return_value
     mock_layouts, mock_sim_results = mock_pattern_results(mock_bdl_iterator_cls, mock_quickexact_func, input_pairs=2)
     num_patterns = len(mock_layouts)
 
@@ -356,7 +353,7 @@ def test_run_simulation_presence_encoding(
     result = service.run_simulation_at_point(gate_layout, presence_encoding_settings, parameter_point)
 
     # Assert: Check the attribute on the *instance* that was created
-    assert mock_bdl_params_instance.input_bdl_config == input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
+    assert mock_bdl_iterator_cls.call_args.args[1].input_bdl_config == input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
     mock_is_op_params_cls.assert_called_once()
     mock_op_patterns.assert_called_once()
 

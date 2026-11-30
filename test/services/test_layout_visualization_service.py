@@ -169,7 +169,7 @@ def mock_fiction_funcs() -> Iterator[dict[str, Mock]]:
         patch(f"{MODULE_PATH}.detect_bdl_pairs") as mock_detect_pairs,
         patch(f"{MODULE_PATH}.bdl_input_iterator_100") as mock_iter_100,
         patch(f"{MODULE_PATH}.bdl_input_iterator_111") as mock_iter_111,
-        patch(f"{MODULE_PATH}.bdl_input_iterator_params") as mock_iter_params,
+        patch(f"{MODULE_PATH}.input_iterator_params"),
     ):
         # Default mock behavior
         mock_nm_pos.side_effect = lambda _, coord: (coord.x * 0.384, coord.y * 0.225)
@@ -203,7 +203,6 @@ def mock_fiction_funcs() -> Iterator[dict[str, Mock]]:
             "detect_pairs": mock_detect_pairs,
             "iter_100": mock_iter_100,
             "iter_111": mock_iter_111,
-            "iter_params": mock_iter_params,
             "iter_instance": mock_iter_instance,
         }
 
@@ -485,7 +484,7 @@ def test_charge_preview_survives_input_label_failure(
     mock_layout_100: Mock, mock_charge_layout_100: Mock, mock_fiction_funcs: dict[str, Mock], mock_plt: dict[str, Mock]
 ) -> None:
     """A failure counting input pairs still allows the charge distribution to be rendered."""
-    mock_fiction_funcs["iter_100"].side_effect = ValueError("Cannot determine input pairs")
+    mock_fiction_funcs["detect_pairs"].side_effect = ValueError("Cannot determine input pairs")
     (svg,) = LayoutVisualizationService.create_charge_distribution_svgs(mock_layout_100, [mock_charge_layout_100])
 
     assert svg is not None
