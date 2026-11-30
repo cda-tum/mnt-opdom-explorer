@@ -11,7 +11,7 @@ body:
         **Thank you for wanting to report a bug for this project!**
 
         ⚠
-        Verify first that your issue is not [already reported on GitHub](https://github.com/marcelwa/opdom-explore/issues).
+        Verify first that your issue is not [already reported on GitHub](https://github.com/cda-tum/mnt-opdom-explorer/issues).
 
         # enabling discussions for general questions
         # If you are having general questions, please consider [starting a discussion](https://github.com/cda-tum/fiction/discussions).
@@ -19,11 +19,11 @@ body:
     attributes:
       label: Environment information
       description: >-
-        Please provide information about your environment. For example, OS, Python version, opdom-explore version etc.
+        Please provide information about your environment. For example, OS, Python version, mnt-opdom-explorer version, etc.
       placeholder: |
         - OS:
         - Python version:
-        - opdom-explore version:
+        - mnt-opdom-explorer version:
         - Additional environment information:
     validations:
       required: true
