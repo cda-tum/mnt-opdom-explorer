@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from mnt.pyfiction import (
     bdl_input_iterator_params,
     is_operational_params,
-    operational_domain,
     operational_domain_contour_tracing,
     operational_domain_flood_fill,
     operational_domain_grid_search,
@@ -131,9 +130,9 @@ class OperationalDomainService:
             target_tts = gate_specification(lyt, gate_func_settings.boolean_function)
 
             # 7. Select and Run Algorithm
-            algo = op_dom_settings.algorithm
+            # Assignment to the settings model can supply an unvalidated algorithm name.
+            algo: str = op_dom_settings.algorithm
             random_samples = op_dom_settings.random_samples
-            op_domain_result: operational_domain | None = None
             op_domain_stats = operational_domain_stats()
 
             logger.info("Calling mnt.pyfiction operational domain function (%s)...", algo)
@@ -154,6 +153,9 @@ class OperationalDomainService:
                 op_domain_result = operational_domain_contour_tracing(
                     lyt, target_tts, random_samples, op_domain_params, op_domain_stats
                 )
+            else:
+                msg = f"Unknown operational domain algorithm: {algo}"
+                raise OperationalDomainError(msg)  # noqa: TRY301
 
             msg = (
                 f"Operational domain calculation completed: "

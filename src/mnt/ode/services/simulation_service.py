@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import concurrent.futures
 import logging
-import threading
 from typing import TYPE_CHECKING
 
 from mnt.pyfiction import (
@@ -82,6 +81,10 @@ class SimulationService:
             SimulationError: If the simulation engine function is not assigned or layout type is unsupported.
         """
         logger.info("Starting simulation for parameter point: %s", parameter_point)
+
+        if layout_model.sidb_layout is None:
+            msg = "Layout object is missing in LayoutModel."
+            raise SimulationError(msg)
 
         if isinstance(layout_model.sidb_layout, sidb_100_lattice):
             bdl_iterator_type = bdl_input_iterator_100
@@ -163,37 +166,28 @@ class SimulationService:
 
         # 5. Run Simulation Loop
         simulation_results: dict[int, SimulationPointResultType | None] = {}
-        results_lock = threading.Lock()
-        completed_simulations = 0
 
-        def _simulate_single_pattern(pattern_idx: int) -> None:
-            nonlocal completed_simulations
+        def _simulate_single_pattern(pattern_idx: int) -> SimulationPointResultType | None:
             try:
                 bdl_iter = bdl_iterator_type(layout_model.sidb_layout, bdl_params)[pattern_idx]
                 current_layout = bdl_iter.get_layout()
                 sim_result: SimulationPointResultType = engine_func(current_layout, engine_params)
-                with results_lock:
-                    simulation_results[pattern_idx] = sim_result
-                logger.debug("Simulation successful for input pattern %d.", pattern_idx)
-
             except Exception:
                 logger.exception("Simulation failed for input pattern %d at point %s", pattern_idx, parameter_point)
-                with results_lock:
-                    simulation_results[pattern_idx] = None
-            finally:
-                with results_lock:
-                    completed_simulations += 1
-                    if progress_callback:
-                        progress_percent = int((completed_simulations / num_input_patterns) * 100)
-                        progress_message = f"Simulating input pattern {completed_simulations}/{num_input_patterns}..."
-                        progress_callback(progress_percent, progress_message)
+                return None
+            logger.debug("Simulation successful for input pattern %d.", pattern_idx)
+            return sim_result
 
         if num_input_patterns > 0:
             with concurrent.futures.ThreadPoolExecutor() as executor:
-                futures = [executor.submit(_simulate_single_pattern, i) for i in range(num_input_patterns)]
-                # Wait for all futures to complete
-                for future in concurrent.futures.as_completed(futures):
-                    future.result()
+                futures = {executor.submit(_simulate_single_pattern, i): i for i in range(num_input_patterns)}
+                for completed, future in enumerate(concurrent.futures.as_completed(futures), start=1):
+                    simulation_results[futures[future]] = future.result()
+                    if progress_callback:
+                        progress_percent = int((completed / num_input_patterns) * 100)
+                        progress_callback(
+                            progress_percent, f"Simulating input pattern {completed}/{num_input_patterns}..."
+                        )
         elif progress_callback:  # Handle case with 0 input patterns for progress
             progress_callback(100, "No input patterns to simulate.")
 

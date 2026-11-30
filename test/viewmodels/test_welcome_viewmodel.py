@@ -57,7 +57,7 @@ def test_reset_loading_state_clears_loading_and_emits_default_signal(
         view_model.reset_loading_state()
 
     assert view_model.is_loading is False
-    assert blocker.args == [False, "Loading...", None]
+    assert blocker.args == [False, "Ready.", None]
 
 
 def test_select_file_emits_loading_then_file_selected_for_valid_sqd_path(

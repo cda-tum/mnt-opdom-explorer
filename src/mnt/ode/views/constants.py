@@ -4,9 +4,9 @@ This module defines constants for UI dimensions, sizes, spacing, and other
 hardcoded values to improve maintainability and consistency.
 """
 
-# --- Layout Margins and Spacing ---
 from __future__ import annotations
 
+# --- Layout Margins and Spacing ---
 MAIN_WINDOW_MARGIN = 5
 MAIN_WINDOW_SPACING = 0
 

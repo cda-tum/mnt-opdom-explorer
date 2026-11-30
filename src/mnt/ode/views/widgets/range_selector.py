@@ -28,16 +28,19 @@ class RangeSelectorWidget(QWidget):
     def __init__(
         self,
         parent: QWidget | None = None,
+        *,
+        log_scale_checkbox: QCheckBox | None = None,
     ) -> None:
         """Initializes the RangeSelectorWidget.
 
         Args:
             parent: The parent widget, if any.
+            log_scale_checkbox: A checkbox owned by the surrounding UI. If omitted, the selector displays its own.
         """
         super().__init__(parent)
-        self._init_ui()
+        self._init_ui(log_scale_checkbox)
 
-    def _init_ui(self) -> None:
+    def _init_ui(self, log_scale_checkbox: QCheckBox | None) -> None:
         """Initializes the user interface components."""
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)  # No margins for the widget itself
@@ -72,15 +75,15 @@ class RangeSelectorWidget(QWidget):
 
         main_layout.addLayout(spinbox_layout)
 
-        # TODO(marcel): Add info tag back to the range selector
-        checkbox_layout = QHBoxLayout()
-        checkbox_layout.setContentsMargins(0, 5, 0, 0)
+        if log_scale_checkbox is None:
+            log_scale_checkbox = QCheckBox("Log Scale")
+            checkbox_layout = QHBoxLayout()
+            checkbox_layout.setContentsMargins(0, 5, 0, 0)
+            checkbox_layout.addWidget(log_scale_checkbox)
+            main_layout.addLayout(checkbox_layout)
 
-        self.log_scale_checkbox = QCheckBox("Log Scale")
+        self.log_scale_checkbox = log_scale_checkbox
         self.log_scale_checkbox.toggled.connect(self.log_scale_toggled)
-        checkbox_layout.addWidget(self.log_scale_checkbox)
-
-        main_layout.addLayout(checkbox_layout)
 
         self.setLayout(main_layout)
 
@@ -88,7 +91,6 @@ class RangeSelectorWidget(QWidget):
         self.set_spinbox_ranges((0.1, 10.0), (0.1, 10.0), (0.01, 5.0))
         self.set_spinbox_decimals(2, 2, 2)
         self.set_spinbox_single_steps(0.5, 0.5, 0.01)
-        self.set_log_scale_enabled(enabled=True)
 
     # --- Public Methods to Configure and Get Values ---
 

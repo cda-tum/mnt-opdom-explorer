@@ -22,10 +22,10 @@ class SinglePointResult(BaseModel):
     Attributes:
         parameter_point: The specific physical parameters (epsilon_r, lambda_tf, mu_minus)
                          used for this simulation run.
-        results: A dictionary mapping the input pattern index (int) to the corresponding
-                 simulation result object from pyfiction (or None if simulation failed
-                 for that specific input pattern). Type hint uses Any because pyfiction
-                 is currently untyped.
+        results: The native Si(100) or Si(111) simulation result for each input pattern,
+                 or None if that pattern's simulation failed.
+        operational_patterns: The operational status of each input pattern.
+        kink_induced_patterns: Indices of input patterns that are non-operational solely due to kinks.
         positive_charges_occurred: Indicates if pyfiction detected that positive
                                    charges could occur for this parameter point.
         error_message: An optional error message if the simulation failed before completing all input patterns.

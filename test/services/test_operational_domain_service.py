@@ -227,6 +227,13 @@ def test_grid_search_requires_an_active_sweep(
     mock_fiction_classes["grid_search"].assert_not_called()
 
 
+def test_unknown_algorithm(gate_layout: LayoutModel, default_settings: ApplicationSettingsModel) -> None:
+    """Unvalidated settings report the unsupported algorithm before creating a result."""
+    default_settings.operational_domain = default_settings.operational_domain.model_copy(update={"algorithm": "Other"})
+    with pytest.raises(OperationalDomainError, match="Unknown operational domain algorithm: Other"):
+        OperationalDomainService.calculate_operational_domain(gate_layout, default_settings)
+
+
 def test_calculate_random_sampling_success(
     service: OperationalDomainService,
     gate_layout: LayoutModel,

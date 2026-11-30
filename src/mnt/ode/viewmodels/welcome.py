@@ -85,7 +85,8 @@ class WelcomeViewModel(QObject):
             progress: Optional progress value (0-100).
         """
         self._loading = loading
-        self.loading_state_changed.emit(loading, message or "Loading...", progress)
+        message = message or ("Loading..." if loading else "Ready.")
+        self.loading_state_changed.emit(loading, message, progress)
         logger.debug("Loading state changed: loading=%s, message=%s, progress=%s", loading, message, progress)
 
     @pyqtSlot()

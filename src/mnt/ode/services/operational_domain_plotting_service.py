@@ -192,7 +192,7 @@ class OperationalDomainPlottingService:
         y_plot_data = np.concatenate(y_data)
 
         if z_data:
-            if not hasattr(ax, "scatter"):
+            if not hasattr(ax, "zaxis"):
                 msg = "Z data provided but axes are not 3D."
                 raise PlottingError(msg)
 

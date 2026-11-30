@@ -150,6 +150,13 @@ def mock_pattern_results(iterator_cls: Mock, engine: Mock, *, input_pairs: int) 
 
 
 # --- Test Cases ---
+def test_missing_point_layout(default_settings: ApplicationSettingsModel) -> None:
+    """A missing layout is diagnosed before starting any input simulation."""
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=None)
+    with pytest.raises(SimulationError, match="Layout object is missing"):
+        SimulationService.run_simulation_at_point(layout, default_settings, {})
+
+
 @patch(f"{MODULE_PATH}.operational_input_patterns")
 @patch(f"{MODULE_PATH}.is_operational_params")
 @patch(f"{MODULE_PATH}.sidb_simulation_parameters")

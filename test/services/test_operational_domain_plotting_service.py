@@ -8,6 +8,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
 from mnt.ode.models import OperationalDomainPlotOptions, OperationalDomainResultModel, SweepDimension
 from mnt.ode.services import OperationalDomainPlottingService, PlottingError
@@ -75,6 +76,24 @@ def test_3d_csv() -> None:
     assert ax.yaxis.get_scale() == "log"
     assert hasattr(ax, "zaxis")
     assert ax.zaxis.get_scale() == "log"
+
+
+def test_z_data_requires_3d_axes() -> None:
+    """A 2D scatter plot cannot display the requested Z coordinates."""
+    data = [pd.Series([1.0])]
+    with pytest.raises(PlottingError, match="Z data provided but axes are not 3D"):
+        OperationalDomainPlottingService._plot_data(
+            Figure().subplots(),
+            data,
+            data,
+            data,
+            (False, False, False),
+            None,
+            "red",
+            1,
+            1.0,
+            options=OperationalDomainPlotOptions(),
+        )
 
 
 def test_missing_domain_returns_no_figure() -> None:
