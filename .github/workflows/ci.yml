@@ -32,6 +32,12 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Install Linux Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
+
       - name: Install supported Python versions
         run: uv python install 3.10 3.11 3.12 3.13
 
