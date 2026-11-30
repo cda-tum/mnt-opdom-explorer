@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import logging
 import tempfile
@@ -10,7 +11,6 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeAlias
 
 import matplotlib.colors as mcolors
 import numpy as np
-import pandas as pd
 from matplotlib.figure import Figure
 
 from mnt.pyfiction import write_operational_domain, write_operational_domain_params
@@ -18,7 +18,7 @@ from mnt.pyfiction import write_operational_domain, write_operational_domain_par
 from ..models import OperationalDomainPlotOptions, OperationalDomainResultModel, SweepDimension
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from matplotlib.axes import Axes
 
@@ -91,26 +91,38 @@ class OperationalDomainPlottingService:
             PlottingError: If the CSV cannot be parsed or the requested axes cannot be plotted.
         """
         try:
-            data = pd.read_csv(io.BytesIO(source) if isinstance(source, bytes) else source)
             columns = OperationalDomainPlottingService._COLUMN_MAP
             x, y = columns[plot_options.x_param], columns[plot_options.y_param]
             z = columns[plot_options.z_param] if plot_options.z_param is not None else None
-            required = [x, y, "operational status"]
+            requested = [x, y, "operational status"]
             if z is not None:
-                required.append(z)
-            missing = [name for name in required if name not in data.columns]
-            if missing:
-                msg = f"Required columns missing from data: {', '.join(missing)}"
-                raise PlottingError(msg)  # noqa: TRY301
-            status = pd.to_numeric(data["operational status"])
-            operational, non_operational = data[status == 1], data[status == 0]
-            figure, _ = OperationalDomainPlottingService._generate_plot_figure(
-                x_op=[operational[x]],
-                y_op=[operational[y]],
-                z_op=[operational[z]] if z is not None else [],
-                x_non_op=[non_operational[x]],
-                y_non_op=[non_operational[y]],
-                plot_options=plot_options,
+                requested.append(z)
+            with (
+                io.StringIO(source.decode("utf-8-sig"), newline="")
+                if isinstance(source, bytes)
+                else source.open(encoding="utf-8-sig", newline="")
+            ) as stream:
+                rows = csv.reader(stream)
+                header = next(rows, [])
+                if not header:
+                    msg = "No columns to parse"
+                    raise PlottingError(msg)  # noqa: TRY301
+                missing = [name for name in requested if name not in header]
+                if missing:
+                    msg = f"Required columns missing from data: {', '.join(missing)}"
+                    raise PlottingError(msg)  # noqa: TRY301
+                indices = [header.index(name) for name in requested]
+                values = np.fromiter((float(row[i]) for row in rows if row for i in indices), dtype=float)
+            data = values.reshape(-1, len(requested)).T
+            operational = data[2] == 1
+            non_operational = data[2] == 0
+            figure = OperationalDomainPlottingService._generate_plot_figure(
+                data[0, operational],
+                data[1, operational],
+                data[3, operational] if z is not None else None,
+                data[0, non_operational],
+                data[1, non_operational],
+                plot_options,
             )
         except PlottingError:
             raise
@@ -153,94 +165,26 @@ class OperationalDomainPlottingService:
         return np.clip(colors, 0, 1)
 
     @staticmethod
-    def _plot_data(
-        ax: Axes,
-        x_data: list[pd.Series[float]],
-        y_data: list[pd.Series[float]],
-        z_data: list[pd.Series[float]] | None,
-        log_scale: tuple[bool, bool, bool],
-        label: str | None,
-        color: str | NpFloatArray,
-        marker_size: int,
-        alpha: float,
-        *,
-        color_by_coords: bool = False,
-        options: OperationalDomainPlotOptions,
-    ) -> None:
-        """Plots data points on the given axes.
-
-        Args:
-            ax: The Matplotlib Axes object to plot on.
-            x_data: List of X-axis data series.
-            y_data: List of Y-axis data series.
-            z_data: List of Z-axis data series (for 3D).
-            log_scale: Tuple indicating log scale for X, Y, Z.
-            label: Legend label for the data.
-            color: Color for the markers (ignored if color_by_coords is True).
-            marker_size: Size of the markers.
-            alpha: Alpha transparency for the markers.
-            color_by_coords: Whether to color 3D points by coordinates.
-            options: Plotting options (needed for _calculate_colors).
-
-        Raises:
-            PlottingError: If z_data is provided but ax is not a 3D axis.
-        """
-        if not x_data or not y_data:
-            return
-
-        x_plot_data = np.concatenate(x_data)
-        y_plot_data = np.concatenate(y_data)
-
-        if z_data:
-            if not hasattr(ax, "scatter"):
-                msg = "Z data provided but axes are not 3D."
-                raise PlottingError(msg)
-
-            z_plot_data = np.concatenate(z_data)
-            plot_colors: str | NpFloatArray = color
-            if color_by_coords and z_plot_data.size:
-                plot_colors = OperationalDomainPlottingService._calculate_colors(y_plot_data, z_plot_data, options)
-
-            ax.scatter(x_plot_data, y_plot_data, zs=z_plot_data, c=plot_colors, s=marker_size, label=label, alpha=alpha)
-            if log_scale[0]:
-                ax.set_xscale("log")
-            if log_scale[1]:
-                ax.set_yscale("log")
-            if log_scale[2]:
-                ax.set_zscale("log")  # type: ignore[attr-defined]
-
-        else:
-            plot_func: Callable[..., Any] = ax.plot
-            if log_scale[0] and log_scale[1]:
-                plot_func = ax.loglog
-            elif log_scale[0]:
-                plot_func = ax.semilogx
-            elif log_scale[1]:
-                plot_func = ax.semilogy
-
-            plot_func(x_plot_data, y_plot_data, "o", color=color, markersize=marker_size, label=label, alpha=alpha)
-
-    @staticmethod
     def _generate_plot_figure(
-        x_op: list[pd.Series[float]],
-        y_op: list[pd.Series[float]],
-        z_op: list[pd.Series[float]],
-        x_non_op: list[pd.Series[float]],
-        y_non_op: list[pd.Series[float]],
+        x_op: NpFloatArray,
+        y_op: NpFloatArray,
+        z_op: NpFloatArray | None,
+        x_non_op: NpFloatArray,
+        y_non_op: NpFloatArray,
         plot_options: OperationalDomainPlotOptions,
-    ) -> tuple[Figure, Axes]:
+    ) -> Figure:
         """Creates the Matplotlib figure and axes, and plots the data.
 
         Args:
-            x_op: List of operational X-data Series.
-            y_op: List of operational Y-data Series.
-            z_op: List of operational Z-data Series.
-            x_non_op: List of non-operational X-data Series.
-            y_non_op: List of non-operational Y-data Series.
+            x_op: Operational X coordinates.
+            y_op: Operational Y coordinates.
+            z_op: Operational Z coordinates for a 3D plot.
+            x_non_op: Non-operational X coordinates.
+            y_non_op: Non-operational Y coordinates.
             plot_options: Configuration options for the plot.
 
         Returns:
-            A tuple containing the created Matplotlib Figure and Axes objects.
+            The Matplotlib figure.
         """
         bg_color = plot_options.background_color
         axes_color = plot_options.axes_color
@@ -249,7 +193,6 @@ class OperationalDomainPlottingService:
 
         fig = Figure(dpi=plot_options.figure_dpi, facecolor=bg_color)
         is_3d = bool(plot_options.z_param)
-        log_scale = (plot_options.x_log, plot_options.y_log, plot_options.z_log)
 
         ax: Axes
         if is_3d:
@@ -308,36 +251,38 @@ class OperationalDomainPlottingService:
             color=label_color,
         )
 
-        # Plot operational data
-        OperationalDomainPlottingService._plot_data(
-            ax,
-            x_op,
-            y_op,
-            z_op if is_3d else None,
-            log_scale,
-            label="Operational",
-            color=plot_options.operational_marker_color,
-            marker_size=plot_options.operational_marker_size,
-            alpha=1.0,
-            color_by_coords=is_3d and plot_options.three_d_color_by_coords,
-            options=plot_options,
-        )
-
-        # Plot non-operational data
-        if plot_options.include_non_operational and not is_3d:
-            OperationalDomainPlottingService._plot_data(
-                ax,
-                x_non_op,
-                y_non_op,
-                None,
-                log_scale,
-                label="Non-Operational",
-                color=plot_options.non_operational_marker_color,
-                marker_size=plot_options.non_operational_marker_size,
-                alpha=plot_options.non_operational_marker_alpha,
-                color_by_coords=False,
-                options=plot_options,
+        if plot_options.x_log:
+            ax.set_xscale("log")
+        if plot_options.y_log:
+            ax.set_yscale("log")
+        if z_op is not None:
+            if plot_options.z_log:
+                ax.set_zscale("log")  # type: ignore[attr-defined]
+            colors = (
+                OperationalDomainPlottingService._calculate_colors(y_op, z_op, plot_options)
+                if plot_options.three_d_color_by_coords and z_op.size
+                else plot_options.operational_marker_color
             )
+            ax.scatter(x_op, y_op, zs=z_op, c=colors, s=plot_options.operational_marker_size, label="Operational")
+        else:
+            ax.plot(
+                x_op,
+                y_op,
+                "o",
+                color=plot_options.operational_marker_color,
+                markersize=plot_options.operational_marker_size,
+                label="Operational",
+            )
+            if plot_options.include_non_operational:
+                ax.plot(
+                    x_non_op,
+                    y_non_op,
+                    "o",
+                    color=plot_options.non_operational_marker_color,
+                    markersize=plot_options.non_operational_marker_size,
+                    alpha=plot_options.non_operational_marker_alpha,
+                    label="Non-Operational",
+                )
 
         if plot_options.show_legend:
             ax.legend(loc="upper left")
@@ -345,4 +290,4 @@ class OperationalDomainPlottingService:
         if plot_options.title:
             ax.set_title(plot_options.title, color=title_color)
 
-        return fig, ax
+        return fig

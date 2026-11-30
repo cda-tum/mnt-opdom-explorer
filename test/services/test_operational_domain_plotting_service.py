@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import csv
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import numpy as np
-import pandas as pd
 import pytest
 
 from mnt.ode.models import OperationalDomainPlotOptions, OperationalDomainResultModel, SweepDimension
@@ -37,7 +37,8 @@ def test_csv_status_and_axes(result: OperationalDomainResultModel, tmp_path: Pat
     """The serialized worker output retains numeric status tags and named axis order."""
     path = tmp_path / "domain.csv"
     OperationalDomainPlottingService.write_domain_csv(result, path)
-    assert set(pd.read_csv(path)["operational status"]) == {0, 1}
+    with path.open(newline="", encoding="utf-8") as stream:
+        assert {row["operational status"] for row in csv.DictReader(stream)} == {"0", "1"}
     options = OperationalDomainPlotOptions(x_log=x_scale == "log", y_log=y_scale == "log", title="OR gate")
     figure = OperationalDomainPlottingService.plot_csv(path.read_bytes(), options)
     ax = figure.axes[0]
