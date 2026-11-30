@@ -207,6 +207,8 @@ def test_run_simulation_quickexact_success(
     assert mock_quickexact_func.call_count == 2
     mock_is_op_params_cls.assert_called_once()
     mock_op_patterns.assert_called_once()
+    assert mock_qe_params_instance.simulation_parameters.base == 3
+    assert mock_op_patterns.call_args.args[2].simulation_parameters.base == 3
 
     # Use the separate mock layout variables in the assertions
     mock_quickexact_func.assert_any_call(mock_layout_0, mock_qe_params_instance)
@@ -264,6 +266,8 @@ def test_run_simulation_exgs_success(
     mock_exgs_func.assert_any_call(mock_layout_1, mock_sim_params_instance)
     mock_is_op_params_cls.assert_called_once()
     mock_op_patterns.assert_called_once()
+    assert mock_sim_params_instance.base == 3
+    assert mock_op_patterns.call_args.args[2].simulation_parameters.base == 3
 
 
 @patch(f"{MODULE_PATH}.operational_input_patterns")
@@ -307,6 +311,8 @@ def test_run_simulation_quicksim_success(
     mock_quicksim_func.assert_any_call(mock_layout_1, mock_qs_params_instance)
     mock_is_op_params_cls.assert_called_once()
     mock_op_patterns.assert_called_once()
+    assert mock_qs_params_instance.simulation_parameters.base == 2
+    assert mock_op_patterns.call_args.args[2].simulation_parameters.base == 2
 
 
 @patch(f"{MODULE_PATH}.operational_input_patterns")

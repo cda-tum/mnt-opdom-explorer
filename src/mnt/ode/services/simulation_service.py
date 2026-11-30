@@ -97,8 +97,9 @@ class SimulationService:
             raise SimulationError(str(exc)) from exc
 
         # 1. Configure Simulation Parameters
+        engine_choice = settings.physical_simulation.engine
         sim_params = sidb_simulation_parameters()
-        sim_params.base = 3
+        sim_params.base = 2 if engine_choice == SimulationEngine.QUICKSIM else 3
         sim_params.epsilon_r = settings.physical_simulation.epsilon_r
         sim_params.lambda_tf = settings.physical_simulation.lambda_tf
         sim_params.mu_minus = settings.physical_simulation.mu_minus
@@ -125,7 +126,6 @@ class SimulationService:
         logger.info("BDL iterator created with %d input patterns.", num_input_patterns)
 
         # 4. Configure Simulation Engine
-        engine_choice = settings.physical_simulation.engine
         engine_func: (
             Callable[
                 [
@@ -204,7 +204,7 @@ class SimulationService:
             settings.operational_domain.operational_condition
         ]
         is_op_params.simulation_parameters = sim_params
-        is_op_params.sim_engine = SettingsToSymbols.ENGINE_MAP[settings.physical_simulation.engine]
+        is_op_params.sim_engine = SettingsToSymbols.ENGINE_MAP[engine_choice]
 
         patterns = operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
         kink_induced_patterns = (
