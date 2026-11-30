@@ -27,6 +27,7 @@ from mnt.ode.services import (
     OperationalDomainService,
 )
 from mnt.pyfiction import (
+    critical_temperature_domain,
     dynamic_truth_table,
     input_bdl_configuration,
     operational_condition,
@@ -313,6 +314,30 @@ def test_calculate_contour_tracing_success(
         ANY,
         ANY,
     )
+
+
+@pytest.mark.parametrize(
+    ("algorithm", "native_search"),
+    [
+        (OperationalDomainAlgorithm.RANDOM_SAMPLING, "critical_temperature_domain_random_sampling"),
+        (OperationalDomainAlgorithm.FLOOD_FILL, "critical_temperature_domain_flood_fill"),
+        (OperationalDomainAlgorithm.CONTOUR_TRACING, "critical_temperature_domain_contour_tracing"),
+    ],
+)
+def test_sampled_temperature_algorithms(
+    gate_layout: LayoutModel, algorithm: OperationalDomainAlgorithm, native_search: str
+) -> None:
+    """Each sampled search receives the selected sample count and returns a temperature domain."""
+    settings = ApplicationSettingsModel(
+        operational_domain=OperationalDomainSettingsModel(
+            algorithm=algorithm, random_samples=7, critical_temperature=True
+        )
+    )
+    domain = critical_temperature_domain()
+    with patch(f"{MODULE_PATH}.{native_search}", return_value=domain) as search:
+        result = OperationalDomainService.calculate_operational_domain(gate_layout, settings)
+    search.assert_called_once_with(gate_layout.sidb_layout, ANY, 7, ANY, ANY)
+    assert result.op_domain is domain
 
 
 def test_calculate_contour_tracing_fails_3d(

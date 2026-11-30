@@ -108,6 +108,11 @@ class SettingsViewModel(QObject):
         """Set the algorithm."""
         self._set_setting("operational_domain", "algorithm", algorithm_value)
 
+    @pyqtSlot(bool)
+    def set_critical_temperature(self, enabled: bool) -> None:  # noqa: FBT001
+        """Select whether to calculate each operational point's critical temperature."""
+        self._set_setting("operational_domain", "critical_temperature", enabled)
+
     @pyqtSlot(int)
     def set_random_samples(self, value: int) -> None:
         """Set the random samples."""

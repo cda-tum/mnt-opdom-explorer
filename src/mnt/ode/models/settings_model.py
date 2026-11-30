@@ -300,6 +300,7 @@ class SweepDimensionModel(BaseModel):
 class OperationalDomainSettingsModel(BaseModel):
     """Model for operational domain calculation settings."""
 
+    critical_temperature: bool = False
     algorithm: OperationalDomainAlgorithm = OperationalDomainAlgorithm.GRID_SEARCH
     # Provide a base default; the validator below will adjust it based on the algorithm.
     random_samples: PositiveInt = Field(

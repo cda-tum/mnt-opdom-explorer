@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING
 
 from mnt.pyfiction import (
     bdl_input_iterator_params,
+    critical_temperature_domain_contour_tracing,
+    critical_temperature_domain_flood_fill,
+    critical_temperature_domain_grid_search,
+    critical_temperature_domain_random_sampling,
     is_operational_params,
     operational_domain_contour_tracing,
     operational_domain_flood_fill,
@@ -135,27 +139,29 @@ class OperationalDomainService:
             random_samples = op_dom_settings.random_samples
             op_domain_stats = operational_domain_stats()
 
-            logger.info("Calling mnt.pyfiction operational domain function (%s)...", algo)
+            if algo == OperationalDomainAlgorithm.CONTOUR_TRACING and len(sweep_dimensions) > 2:
+                msg = "Contour Tracing algorithm is not compatible with 3D sweeps."
+                raise OperationalDomainError(msg)  # noqa: TRY301
+
+            logger.info("Calling mnt.pyfiction domain search (%s)...", algo)
+            temperature = op_dom_settings.critical_temperature
+            samples = (random_samples,) if algo != OperationalDomainAlgorithm.GRID_SEARCH else ()
             if algo == OperationalDomainAlgorithm.GRID_SEARCH:
-                op_domain_result = operational_domain_grid_search(lyt, target_tts, op_domain_params, op_domain_stats)
+                search = critical_temperature_domain_grid_search if temperature else operational_domain_grid_search
             elif algo == OperationalDomainAlgorithm.RANDOM_SAMPLING:
-                op_domain_result = operational_domain_random_sampling(
-                    lyt, target_tts, random_samples, op_domain_params, op_domain_stats
+                search = (
+                    critical_temperature_domain_random_sampling if temperature else operational_domain_random_sampling
                 )
             elif algo == OperationalDomainAlgorithm.FLOOD_FILL:
-                op_domain_result = operational_domain_flood_fill(
-                    lyt, target_tts, random_samples, op_domain_params, op_domain_stats
-                )
+                search = critical_temperature_domain_flood_fill if temperature else operational_domain_flood_fill
             elif algo == OperationalDomainAlgorithm.CONTOUR_TRACING:
-                if len(sweep_dimensions) > 2:
-                    msg = "Contour Tracing algorithm is not compatible with 3D sweeps."
-                    raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
-                op_domain_result = operational_domain_contour_tracing(
-                    lyt, target_tts, random_samples, op_domain_params, op_domain_stats
+                search = (
+                    critical_temperature_domain_contour_tracing if temperature else operational_domain_contour_tracing
                 )
             else:
                 msg = f"Unknown operational domain algorithm: {algo}"
                 raise OperationalDomainError(msg)  # noqa: TRY301
+            op_domain_result = search(lyt, target_tts, *samples, op_domain_params, op_domain_stats)
 
             msg = (
                 f"Operational domain calculation completed: "

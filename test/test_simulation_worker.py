@@ -16,15 +16,16 @@ from mnt.ode import simulation_worker
 from mnt.ode.models import ApplicationSettingsModel, BooleanFunction, LayoutModel, SinglePointResult, SweepDimension
 
 
-@pytest.mark.parametrize("mode", ["domain", "point"])
-def test_worker_outputs(tmp_path: Path, mode: str) -> None:
+@pytest.mark.parametrize(("mode", "temperature"), [("domain", False), ("domain", True), ("point", False)])
+def test_worker_outputs(tmp_path: Path, mode: str, *, temperature: bool) -> None:
     """The child accepts the saved settings and produces results usable by the parent."""
     layout_path = Path(__file__).parent / "resources" / "or_gate.sqd"
     shutil.copyfile(layout_path, tmp_path / "layout.sqd")
     settings = ApplicationSettingsModel()
     settings.gate_function.boolean_function = BooleanFunction.OR
-    settings.operational_domain.x_sweep.parameter_range.min_val = 5.5
-    settings.operational_domain.x_sweep.parameter_range.max_val = 5.7
+    settings.operational_domain.critical_temperature = temperature
+    settings.operational_domain.x_sweep.parameter_range.min_val = 5.9
+    settings.operational_domain.x_sweep.parameter_range.max_val = 6.1
     settings.operational_domain.y_sweep.parameter_range.min_val = 4.9
     settings.operational_domain.y_sweep.parameter_range.max_val = 5.1
     (tmp_path / "settings.json").write_text(settings.model_dump_json(), encoding="utf-8")
@@ -46,6 +47,9 @@ def test_worker_outputs(tmp_path: Path, mode: str) -> None:
             rows = list(csv.DictReader(handle))
         assert rows
         assert {row["operational status"] for row in rows} <= {"0", "1"}
+        assert ("critical temperature" in rows[0]) == temperature
+        if temperature:
+            assert any(row["operational status"] == "1" and float(row["critical temperature"]) > 0 for row in rows)
     else:
         assert "PROGRESS 100 " in process.stdout
         assert json.loads((tmp_path / "patterns.json").read_text(encoding="utf-8")) == 4

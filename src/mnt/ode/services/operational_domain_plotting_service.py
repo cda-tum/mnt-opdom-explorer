@@ -13,7 +13,12 @@ import matplotlib.colors as mcolors
 import numpy as np
 from matplotlib.figure import Figure
 
-from mnt.pyfiction import write_operational_domain, write_operational_domain_params
+from mnt.pyfiction import (
+    critical_temperature_domain,
+    write_critical_temperature_domain,
+    write_operational_domain,
+    write_operational_domain_params,
+)
 
 from ..models import OperationalDomainPlotOptions, OperationalDomainResultModel, SweepDimension
 
@@ -52,7 +57,10 @@ class OperationalDomainPlottingService:
         params = write_operational_domain_params()
         params.operational_tag = "1"
         params.non_operational_tag = "0"
-        write_operational_domain(result.op_domain, str(path), params)
+        if isinstance(result.op_domain, critical_temperature_domain):
+            write_critical_temperature_domain(result.op_domain, str(path), params)
+        else:
+            write_operational_domain(result.op_domain, str(path), params)
 
     @staticmethod
     def plot_operational_domain(
@@ -111,6 +119,9 @@ class OperationalDomainPlottingService:
                 if missing:
                     msg = f"Required columns missing from data: {', '.join(missing)}"
                     raise PlottingError(msg)  # noqa: TRY301
+                has_temperature = "critical temperature" in header
+                if has_temperature:
+                    requested.append("critical temperature")
                 indices = [header.index(name) for name in requested]
                 values = np.fromiter((float(row[i]) for row in rows if row for i in indices), dtype=float)
             data = values.reshape(-1, len(requested)).T
@@ -122,6 +133,8 @@ class OperationalDomainPlottingService:
                 data[3, operational] if z is not None else None,
                 data[0, non_operational],
                 data[1, non_operational],
+                data[3, non_operational] if z is not None else None,
+                data[-1, operational] if has_temperature else None,
                 plot_options,
             )
         except PlottingError:
@@ -171,6 +184,8 @@ class OperationalDomainPlottingService:
         z_op: NpFloatArray | None,
         x_non_op: NpFloatArray,
         y_non_op: NpFloatArray,
+        z_non_op: NpFloatArray | None,
+        temperatures: NpFloatArray | None,
         plot_options: OperationalDomainPlotOptions,
     ) -> Figure:
         """Creates the Matplotlib figure and axes, and plots the data.
@@ -181,6 +196,8 @@ class OperationalDomainPlottingService:
             z_op: Operational Z coordinates for a 3D plot.
             x_non_op: Non-operational X coordinates.
             y_non_op: Non-operational Y coordinates.
+            z_non_op: Non-operational Z coordinates for a 3D plot.
+            temperatures: Critical temperatures in kelvin at the operational points.
             plot_options: Configuration options for the plot.
 
         Returns:
@@ -255,9 +272,20 @@ class OperationalDomainPlottingService:
             ax.set_xscale("log")
         if plot_options.y_log:
             ax.set_yscale("log")
-        if z_op is not None:
-            if plot_options.z_log:
-                ax.set_zscale("log")  # type: ignore[attr-defined]
+        if z_op is not None and plot_options.z_log:
+            ax.set_zscale("log")  # type: ignore[attr-defined]
+
+        if temperatures is not None:
+            if temperatures.size:
+                size = plot_options.operational_marker_size
+                if z_op is None:
+                    points = ax.scatter(x_op, y_op, c=temperatures, cmap="viridis", s=size)
+                else:
+                    points = ax.scatter(x_op, y_op, zs=z_op, c=temperatures, cmap="viridis", s=size)
+                colorbar = fig.colorbar(points, ax=ax)
+                colorbar.set_label("Critical temperature (K)", color=label_color)
+                colorbar.ax.tick_params(colors=axes_color)
+        elif z_op is not None:
             colors = (
                 OperationalDomainPlottingService._calculate_colors(y_op, z_op, plot_options)
                 if plot_options.three_d_color_by_coords and z_op.size
@@ -273,7 +301,8 @@ class OperationalDomainPlottingService:
                 markersize=plot_options.operational_marker_size,
                 label="Operational",
             )
-            if plot_options.include_non_operational:
+        if plot_options.include_non_operational:
+            if z_non_op is None:
                 ax.plot(
                     x_non_op,
                     y_non_op,
@@ -283,8 +312,17 @@ class OperationalDomainPlottingService:
                     alpha=plot_options.non_operational_marker_alpha,
                     label="Non-Operational",
                 )
+            elif temperatures is not None and z_non_op.size:
+                ax.scatter(
+                    x_non_op,
+                    y_non_op,
+                    zs=z_non_op,
+                    color=plot_options.non_operational_marker_color,
+                    s=plot_options.non_operational_marker_size,
+                    alpha=plot_options.non_operational_marker_alpha,
+                )
 
-        if plot_options.show_legend:
+        if plot_options.show_legend and temperatures is None:
             ax.legend(loc="upper left")
 
         if plot_options.title:

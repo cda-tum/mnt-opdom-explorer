@@ -6,14 +6,20 @@ from typing import TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mnt.pyfiction import operational_domain, operational_status, sidb_simulation_result_100, sidb_simulation_result_111
+from mnt.pyfiction import (
+    critical_temperature_domain,
+    operational_domain,
+    operational_status,
+    sidb_simulation_result_100,
+    sidb_simulation_result_111,
+)
 
 from .settings_model import SweepDimension
 
 SimulationSweepPointType = dict[SweepDimension, float]
 SimulationPointResultType: TypeAlias = sidb_simulation_result_100 | sidb_simulation_result_111
 OperationalStatus: TypeAlias = operational_status
-OperationalDomainResultType: TypeAlias = operational_domain
+OperationalDomainResultType: TypeAlias = operational_domain | critical_temperature_domain
 
 
 class SinglePointResult(BaseModel):
@@ -59,7 +65,7 @@ class OperationalDomainResultModel(BaseModel):
     Attributes:
         op_domain: The operational_domain object returned by mnt.pyfiction.
                    This object contains the parameter points and their corresponding
-                   operational statuses from the reconstruction algorithm.
+                   operational statuses, with temperatures when requested.
     """
 
     # Allow pyfiction objects (untyped C++ bindings) - intentional architectural decision

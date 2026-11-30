@@ -340,6 +340,12 @@ class Settings(QWidget):
         op_condition_layout.addWidget(op_condition_info, INFO_TAG_STRETCH)
         form_layout.addRow(op_condition_layout)
 
+        self.critical_temperature_checkbox = QCheckBox("Critical temperature")
+        self.critical_temperature_checkbox.setToolTip(
+            "Calculate the critical temperature in kelvin at each operational parameter point."
+        )
+        form_layout.addRow("Figure of merit:", self.critical_temperature_checkbox)
+
         main_op_layout.addLayout(form_layout)
 
         sweep_group_box = QGroupBox("Parameter Sweep Settings")
@@ -429,6 +435,7 @@ class Settings(QWidget):
             self.presence_encoding_radio,
             self.algorithm_combo,
             self.random_samples_spinbox,
+            self.critical_temperature_checkbox,
             self.tolerate_kinks_radio,
             self.reject_kinks_radio,
             self._x_param_combo,
@@ -449,6 +456,7 @@ class Settings(QWidget):
         self.boolean_function_combo.currentTextChanged.connect(self._vm.set_boolean_function)
         self.input_signal_encoding_group.buttonClicked.connect(self._on_input_signal_encoding_toggled)
 
+        self.critical_temperature_checkbox.toggled.connect(self._vm.set_critical_temperature)
         self.algorithm_combo.currentTextChanged.connect(self._vm.set_algorithm)
         self.random_samples_spinbox.valueChanged.connect(self._vm.set_random_samples)
         self.operational_condition_group.buttonClicked.connect(self._on_operational_condition_toggled)
@@ -560,6 +568,7 @@ class Settings(QWidget):
 
             # Operational Domain
             op_domain_settings = settings_model.operational_domain
+            self.critical_temperature_checkbox.setChecked(op_domain_settings.critical_temperature)
             self.algorithm_combo.setCurrentText(op_domain_settings.algorithm.value)
             contour_index = self.algorithm_combo.findText(OperationalDomainAlgorithm.CONTOUR_TRACING.value)
             self._set_option_enabled(self.algorithm_combo, contour_index, enabled=not op_domain_settings.is_3d)

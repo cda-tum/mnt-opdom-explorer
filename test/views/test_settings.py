@@ -53,6 +53,8 @@ def test_run_uses_selected_settings(panel: Settings) -> None:
     panel.reject_kinks_radio.click()
     panel.mu_minus_spinbox.setValue(-0.45)
     panel._x_range_selector_widget.step_spinbox.setValue(0.2)
+    assert not panel.critical_temperature_checkbox.isChecked()
+    panel.critical_temperature_checkbox.click()
     panel.run_button.click()
     panel.random_samples_spinbox.setValue(200)
     assert len(snapshots) == 1
@@ -62,6 +64,7 @@ def test_run_uses_selected_settings(panel: Settings) -> None:
     assert saved.gate_function.boolean_function == BooleanFunction.XOR
     assert saved.gate_function.input_signal_encoding == InputSignalEncoding.PRESENCE
     assert saved.operational_domain.operational_condition == OperationalCondition.REJECT_KINKS
+    assert saved.operational_domain.critical_temperature
     assert saved.operational_domain.algorithm == OperationalDomainAlgorithm.RANDOM_SAMPLING
     assert saved.operational_domain.random_samples == 567
     assert saved.operational_domain.x_sweep.parameter_range.step_size == pytest.approx(0.2)

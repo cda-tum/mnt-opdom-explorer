@@ -11,7 +11,13 @@ import pytest
 
 from mnt.ode.models import OperationalDomainPlotOptions, OperationalDomainResultModel, SweepDimension
 from mnt.ode.services import OperationalDomainPlottingService, PlottingError
-from mnt.pyfiction import operational_domain, operational_status, parameter_point, sweep_parameter
+from mnt.pyfiction import (
+    critical_temperature_domain,
+    operational_domain,
+    operational_status,
+    parameter_point,
+    sweep_parameter,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -86,6 +92,45 @@ def test_header_only_csv_retains_3d_axes() -> None:
     )
     assert figure.axes[0].name == "3d"
     assert len(figure.axes[0].collections) == 1
+
+
+@pytest.mark.parametrize("three_d", [False, True])
+def test_temperature_domain_plots_kelvin_and_non_operational_points(*, three_d: bool) -> None:
+    """The native CSV preserves temperatures, selected axis order and gray non-operational points."""
+    dims = [sweep_parameter.LAMBDA_TF, sweep_parameter.EPSILON_R]
+    if three_d:
+        dims.append(sweep_parameter.MU_MINUS)
+    domain = critical_temperature_domain(dims)
+    for x, status, kelvin in (
+        (2.0, operational_status.OPERATIONAL, 17.5),
+        (3.0, operational_status.OPERATIONAL, 22.25),
+        (4.0, operational_status.NON_OPERATIONAL, 0.0),
+    ):
+        coords = [5.0, x, -0.3] if three_d else [5.0, x]
+        domain[parameter_point(coords)] = (status, kelvin)
+    options = OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS if three_d else None)
+    figure = OperationalDomainPlottingService.plot_operational_domain(
+        OperationalDomainResultModel(op_domain=domain), options
+    )
+    assert figure is not None
+    ax, colorbar = figure.axes
+    assert colorbar.get_ylabel() == "Critical temperature (K)"
+    colors = ax.collections[0]
+    assert set(colors.get_array()) == {17.5, 22.25}
+    assert colors.get_clim() == (17.5, 22.25)
+    if three_d:
+        assert len(ax.collections) == 2
+    else:
+        np.testing.assert_equal(ax.lines[0].get_xydata(), [[4.0, 5.0]])
+
+
+def test_no_operational_temperatures_omit_color_scale() -> None:
+    """An all-non-operational domain shows the failed samples without inventing a Kelvin range."""
+    fig = OperationalDomainPlottingService.plot_csv(
+        b"epsilon_r,lambda_tf,operational status,critical temperature\n4,5,0,0\n", OperationalDomainPlotOptions()
+    )
+    assert len(fig.axes) == 1
+    np.testing.assert_equal(fig.axes[0].lines[0].get_xydata(), [[4.0, 5.0]])
 
 
 def test_missing_domain_returns_no_figure() -> None:

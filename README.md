@@ -22,6 +22,8 @@ uv run --locked mnt-ode
 2. Check that **Target Boolean Function** is **OR**. Choose **Grid Search** and leave the Z axis at **None** for a two-dimensional plot. Set the X and Y step sizes to 0.5 for a coarse first pass.
 3. Select **Run Operational Domain Simulation**. Click a point in the finished plot and use the slider beneath the layout to inspect the charge distribution for each input pattern.
 
+Select **Critical temperature** under **Operational Domain** to color each operational point by its critical temperature in kelvin.
+
 The [user guide](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/docs/guide.md) covers preparing your own layout, choosing a search algorithm, and interpreting the plot.
 
 ## Development
