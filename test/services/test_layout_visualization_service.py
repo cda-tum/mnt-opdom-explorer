@@ -463,3 +463,15 @@ def test_many_inputs_render_only_selected_pattern(
     assert svg is not None
     iterator.__getitem__.assert_called_once_with(171)
     mock_plt["figure"].assert_called_once()
+
+
+def test_charge_preview_survives_input_label_failure(
+    mock_layout_100: Mock, mock_charge_layout_100: Mock, mock_fiction_funcs: dict[str, Mock], mock_plt: dict[str, Mock]
+) -> None:
+    """A failure counting input pairs still allows the charge distribution to be rendered."""
+    mock_fiction_funcs["iter_100"].side_effect = ValueError("Cannot determine input pairs")
+    (svg,) = LayoutVisualizationService.create_charge_distribution_svgs(mock_layout_100, [mock_charge_layout_100])
+
+    assert svg is not None
+    mock_plt["fig"].savefig.assert_called_once()
+    mock_plt["ax"].text.assert_not_called()

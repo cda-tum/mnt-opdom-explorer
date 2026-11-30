@@ -99,6 +99,8 @@ class LayoutVisualizationWidget(QWidget):
     def _update_pixmap_label(self) -> None:
         area = self.pixmap_label.contentsRect()
         if self._pixmap.isNull() or area.isEmpty():
+            # QLabel.setText("") can leave its previous pixmap visible.
+            self.pixmap_label.clear()
             self.pixmap_label.setText(self._message)
         else:
             self.pixmap_label.setPixmap(

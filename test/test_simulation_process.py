@@ -6,13 +6,15 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import patch
+
+import pytest
 
 from mnt.ode.models import ApplicationSettingsModel, LayoutModel
 from mnt.ode.simulation_process import NativeSimulationProcess
 from mnt.pyfiction import read_sqd_layout_100, sidb_100_lattice, sidb_technology
 
 if TYPE_CHECKING:
-    import pytest
     from pytestqt.qtbot import QtBot
 
 
@@ -45,5 +47,23 @@ def test_failed_start_and_native_error_allow_retry(
         sweep.parameter_range.max_val = sweep.parameter_range.min_val + sweep.parameter_range.step_size
     with qtbot.waitSignal(controller.domain_ready, timeout=15000) as retried:
         controller.start_domain(gate, settings)
+        with pytest.raises(RuntimeError, match="already running"):
+            controller.start_domain(gate, settings)
     assert b"operational status" in retried.args[0]
+    assert not list(tmp_path.glob("mnt-ode-*"))
+
+
+def test_snapshot_write_failure_releases_job_directory(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A failed write after creating the layout snapshot cleans up the partial job."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    controller = NativeSimulationProcess()
+    layout = LayoutModel(source_file_path=tmp_path / "gate.sqd", sidb_layout=sidb_100_lattice())
+    with (
+        patch.object(Path, "write_text", side_effect=OSError("disk full")),
+        qtbot.waitSignal(controller.failed) as error,
+    ):
+        controller.start_domain(layout, ApplicationSettingsModel())
+    assert error.args == ["disk full"]
     assert not list(tmp_path.glob("mnt-ode-*"))

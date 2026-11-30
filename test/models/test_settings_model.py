@@ -145,6 +145,34 @@ def test_operational_domain_unique_dimensions_valid() -> None:
     assert model_with_none.z_sweep.dimension == SweepDimension.NONE
 
 
+@pytest.mark.parametrize(
+    ("axis", "dimension", "error"),
+    [
+        ("x_sweep", SweepDimension.NONE, "X and Y must each have a sweep dimension"),
+        ("y_sweep", SweepDimension.NONE, "X and Y must each have a sweep dimension"),
+        ("y_sweep", SweepDimension.EPSILON_R, "Each active sweep dimension must be unique"),
+        ("z_sweep", SweepDimension.LAMBDA_TF, "Each active sweep dimension must be unique"),
+    ],
+)
+def test_invalid_sweep_dimensions(axis: str, dimension: SweepDimension, error: str) -> None:
+    """Reject missing required axes and repeated dimensions when loading settings."""
+    settings = OperationalDomainSettingsModel().model_dump()
+    settings[axis] = SweepDimensionModel.for_dimension(dimension).model_dump()
+    with pytest.raises(ValidationError, match=error):
+        OperationalDomainSettingsModel.model_validate(settings)
+
+
+def test_operational_domain_rejects_logarithmic_3d_axis() -> None:
+    """Reject a logarithmic 3D axis even when its range is positive."""
+    with pytest.raises(ValidationError, match="Logarithmic axes require a 2D sweep"):
+        OperationalDomainSettingsModel(
+            x_sweep=SweepDimensionModel(
+                dimension=SweepDimension.EPSILON_R, parameter_range=ParameterRangeModel(scale=AxisScale.LOGARITHMIC)
+            ),
+            z_sweep=SweepDimensionModel.for_dimension(SweepDimension.MU_MINUS),
+        )
+
+
 def test_operational_domain_contour_tracing_3d_invalid() -> None:
     """Test validation error for Contour Tracing with 3D sweep."""
     with pytest.raises(ValidationError, match="Contour Tracing algorithm is not compatible with 3D sweeps"):

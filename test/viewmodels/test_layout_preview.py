@@ -80,3 +80,20 @@ def test_replacement_waits_only_for_active_preview(qtbot: QtBot) -> None:
         last.signals.finished.emit(4, b"last", "")
         QCoreApplication.processEvents()
     assert pool.start.call_count == 2
+
+
+def test_malformed_charge_svg_clears_previous_image(qtbot: QtBot) -> None:
+    """Selecting malformed SVG clears the old charge image and allows navigation back to it."""
+    vm = LayoutPreviewViewModel(Mock(), Mock(spec=QThreadPool))
+    widget = LayoutVisualizationWidget(vm)
+    qtbot.addWidget(widget)
+    vm.show_charge_layouts([b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>', b"<svg"])
+    assert not widget.pixmap_label.pixmap().isNull()
+
+    widget.input_slider.setValue(1)
+    assert widget.pixmap_label.pixmap().isNull()
+    widget.input_slider.setValue(0)
+    assert not widget.pixmap_label.pixmap().isNull()
+    vm.set_layout(None)
+    assert widget.pixmap_label.pixmap().isNull()
+    assert not widget.input_slider.isEnabled()

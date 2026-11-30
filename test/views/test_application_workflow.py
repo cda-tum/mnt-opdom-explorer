@@ -94,3 +94,26 @@ def test_drop_opens_first_supported_layout(qtbot: QtBot, tmp_path: Path) -> None
         QApplication.sendEvent(view, drop)
     assert selected.args == [str(layout)]
     assert view.drop_area_frame.objectName() == "dropAreaFrame"
+
+
+def test_open_after_parser_error(qtbot: QtBot, tmp_path: Path) -> None:
+    """A failed load explains the problem and lets the user open a valid layout."""
+    vm = ServiceContainer().create_main_window_viewmodel()
+    window = MainWindow(vm)
+    qtbot.addWidget(window)
+    window.show()
+    damaged = tmp_path / "damaged.sqd"
+    damaged.write_text("<broken", encoding="utf-8")
+
+    with qtbot.waitSignal(vm.welcome_vm.error_occurred, timeout=15000) as error:
+        vm.welcome_vm.select_file(str(damaged))
+    assert damaged.name in error.args[0]
+    assert window.welcome_widget.loading_label.isVisible()
+    assert window.welcome_widget.loading_label.text() == error.args[0]
+    assert not window.run_op_domain_action.isEnabled()
+
+    fixture = Path(__file__).resolve().parents[1] / "resources" / "or_gate.sqd"
+    with qtbot.waitSignal(vm.settings_requested, timeout=15000):
+        vm.welcome_vm.select_file(str(fixture))
+    assert window.settings_widget.isVisible()
+    assert window.run_op_domain_action.isEnabled()

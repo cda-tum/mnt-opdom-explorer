@@ -92,6 +92,7 @@ qt_api = "pyqt6"
 [tool.coverage]
 run.source = ["mnt.ode"]
 run.parallel = true
+run.patch = ["subprocess"]
 report.exclude_also = [
     '\.\.\.', # Ellipsis
     'if TYPE_CHECKING:',

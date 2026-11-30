@@ -81,3 +81,17 @@ def test_missing_ground_states_report_an_error(tmp_path: Path, monkeypatch: pyte
     ):
         simulation_worker._write_ground_states(layout, result)
     assert not (tmp_path / "patterns.json").exists()
+
+
+def test_invalid_settings_report_the_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An invalid job identifies the setting that needs correction and publishes no result."""
+    shutil.copyfile(Path(__file__).parent / "resources" / "or_gate.sqd", tmp_path / "layout.sqd")
+    (tmp_path / "settings.json").write_text('{"physical_simulation": {"engine": "unknown"}}', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["simulation_worker", "domain", "100"])
+
+    assert simulation_worker.main() == 1
+    assert "Invalid simulation input at physical_simulation.engine:" in capsys.readouterr().err
+    assert not (tmp_path / "domain.csv").exists()
