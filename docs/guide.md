@@ -34,6 +34,10 @@ In the layout, teal SiDBs carry a negative charge, gray SiDBs are neutral, and r
 
 **Tolerate Kinks** accepts a correct output even if a wire contains a kink. **Reject Kinks** also requires the wires to be free of kinks. A lightning symbol marks a failure caused by a kink.
 
+## Explore critical temperature
+
+Select **Critical temperature** under **Operational Domain** and run the simulation again. The color of each operational point now gives its critical temperature in kelvin. Use the color scale beside the plot to compare temperatures across the sweep. Gray points represent non-operational parameter combinations. If the search finds no operational points, the plot has no temperature scale.
+
 ## Choose a search method
 
 Select **Run Another Simulation** to return to the settings for the same layout.
