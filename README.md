@@ -1,5 +1,5 @@
 ![OS](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square)
-[![Python](https://img.shields.io/badge/Python-%20%203.10%20|%203.11%20|%203.12%20|%203.13-blue?logo=python&style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/actions)
+[![Python](https://img.shields.io/badge/Python-%20%203.11%20|%203.12%20|%203.13-blue?logo=python&style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/actions)
 [![CI](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?style=flat-square&logo=github&label=CI)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/codecov/c/github/cda-tum/mnt-opdom-explorer?label=Coverage&logo=codecov&style=flat-square)](https://codecov.io/gh/cda-tum/mnt-opdom-explorer)
 [![License](https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?label=License&style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE)
@@ -66,7 +66,7 @@ Run the tests on the current Python version.
 uv run --locked --group test pytest
 ```
 
-Use `uvx nox -s tests` to run the suite on Python 3.10 through 3.13. On headless Linux, set `QT_QPA_PLATFORM=offscreen`.
+Use `uvx nox -s tests` to run the suite on Python 3.11 through 3.13. On headless Linux, set `QT_QPA_PLATFORM=offscreen`.
 
 ### 🌌 Step 4: How to explore your first Operational Domain
 
