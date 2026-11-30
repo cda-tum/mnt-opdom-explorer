@@ -83,8 +83,9 @@ def test_load_layout_file_not_found(
 
     # Act & Assert
     caplog.set_level(logging.INFO)  # Set to INFO to capture the initial attempt log
-    with pytest.raises(LayoutLoadError, match=f"File not found: {dummy_path}"):
+    with pytest.raises(LayoutLoadError) as error:
         service.load_layout(dummy_path)
+    assert str(error.value) == f"File not found: {dummy_path}"
 
     mock_is_file.assert_called_once_with()
     assert f"File not found: {dummy_path}" in caplog.text  # This is an ERROR message
@@ -109,8 +110,9 @@ def test_load_layout_parsing_error(
     # Act & Assert
     caplog.set_level(logging.INFO)  # Set to INFO to capture the initial attempt log
     expected_error_msg = f"Failed to parse SQD file {dummy_path}: {parse_error_msg}"
-    with pytest.raises(LayoutLoadError, match=expected_error_msg):
+    with pytest.raises(LayoutLoadError) as error:
         service.load_layout(dummy_path)
+    assert str(error.value) == expected_error_msg
 
     mock_is_file.assert_called_once_with()
     mock_read_sqd.assert_called_once_with(str(dummy_path))
@@ -136,8 +138,9 @@ def test_load_layout_unexpected_error(
     # Act & Assert
     caplog.set_level(logging.INFO)  # Set to INFO to capture the initial attempt log
     expected_error_msg = f"An unexpected error occurred while loading layout from {dummy_path}: {runtime_error_msg}"
-    with pytest.raises(LayoutLoadError, match=expected_error_msg):
+    with pytest.raises(LayoutLoadError) as error:
         service.load_layout(dummy_path)
+    assert str(error.value) == expected_error_msg
 
     mock_is_file.assert_called_once_with()
     mock_read_sqd.assert_called_once_with(str(dummy_path))
