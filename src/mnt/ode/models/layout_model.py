@@ -22,7 +22,7 @@ class LayoutModel(BaseModel):
     """Represents the loaded SiDB layout data.
 
     This model holds pyfiction objects directly. This is an intentional architectural
-    decision as mnt-opdom-explorer is a GUI wrapper for mnt.pyfiction. Creating
+    decision as mnt-ode is a GUI wrapper for mnt.pyfiction. Creating
     adapter layers would add complexity without providing practical benefits since:
     - No serialization is needed (models are transient)
     - mnt.pyfiction is the core domain library, not just "any external dependency"

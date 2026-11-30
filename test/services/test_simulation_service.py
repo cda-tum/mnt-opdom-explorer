@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import ANY, MagicMock, Mock, patch
 
 import pytest
 
@@ -12,6 +11,7 @@ from mnt.ode.models import (
     ApplicationSettingsModel,
     InputSignalEncoding,
     LayoutModel,
+    OperationalCondition,
     SimulationEngine,
     SimulationSweepPointType,
     SinglePointResult,
@@ -30,29 +30,6 @@ MODULE_PATH = "mnt.ode.services.simulation_service"
 
 
 # --- Fixtures ---
-@pytest.fixture
-def mock_layout_100() -> Mock:
-    """Provides a mock sidb_100_lattice layout object.
-
-    Returns:
-        A MagicMock object simulating sidb_100_lattice.
-    """
-    return MagicMock(spec=sidb_100_lattice, name="sidb_100_lattice_mock")
-
-
-@pytest.fixture
-def mock_layout_model(mock_layout_100: Mock) -> LayoutModel:
-    """Provides a LayoutModel instance with a mock layout.
-
-    Args:
-        mock_layout_100: The mock layout object fixture.
-
-    Returns:
-        A LayoutModel instance containing the mock layout.
-    """
-    return LayoutModel(source_file_path=Path("/fake/path.sqd"), sidb_layout=mock_layout_100)
-
-
 @pytest.fixture
 def default_settings() -> ApplicationSettingsModel:
     """Provides a default ApplicationSettingsModel.
@@ -133,6 +110,24 @@ mock_sim_result_pattern_0 = MagicMock(spec=sidb_simulation_result_100, name="sim
 mock_sim_result_pattern_1 = MagicMock(spec=sidb_simulation_result_100, name="sim_result_1")
 
 
+def mock_pattern_results(iterator_cls: Mock, engine: Mock, *, input_pairs: int) -> tuple[list[Mock], list[Mock]]:
+    """Make each input pattern resolve to its own layout and simulation result.
+
+    Returns:
+        Layouts and expected results indexed by input pattern.
+    """
+    count = 2**input_pairs
+    layouts = [Mock(name=f"layout_{i}") for i in range(count)]
+    results = [Mock(spec=sidb_simulation_result_100, name=f"result_{i}") for i in range(count)]
+    selections = [Mock(get_layout=Mock(return_value=layout)) for layout in layouts]
+    iterator = iterator_cls.return_value
+    iterator.num_input_pairs.return_value = input_pairs
+    iterator.__getitem__.side_effect = selections.__getitem__
+    by_layout = dict(zip(layouts, results, strict=True))
+    engine.side_effect = lambda layout, _params: by_layout[layout]
+    return layouts, results
+
+
 # --- Test Cases ---
 @patch(f"{MODULE_PATH}.operational_input_patterns")
 @patch(f"{MODULE_PATH}.is_operational_params")
@@ -150,7 +145,7 @@ def test_run_simulation_quickexact_success(
     mock_is_op_params_cls: MagicMock,
     mock_op_patterns: MagicMock,
     service: SimulationService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     default_settings: ApplicationSettingsModel,
     parameter_point: SimulationSweepPointType,
     caplog: pytest.LogCaptureFixture,
@@ -160,20 +155,10 @@ def test_run_simulation_quickexact_success(
     mock_op_patterns.return_value = set()
     mock_sim_params_instance = mock_sim_params_cls.return_value
     mock_qe_params_instance = mock_qe_params_cls.return_value
-    mock_bdl_iterator_main_instance = mock_bdl_iterator_cls.return_value
-    mock_bdl_iterator_main_instance.num_input_pairs.return_value = 1
-
-    # Mock for the object returned by __getitem__
-    mock_indexed_bdl_iterator = MagicMock(name="indexed_bdl_iterator")
-    mock_bdl_iterator_main_instance.__getitem__.return_value = mock_indexed_bdl_iterator
-
-    # Create mock layouts separately to use in assertions
-    mock_layout_0 = MagicMock(name="layout_0")
-    mock_layout_1 = MagicMock(name="layout_1")
-    mock_indexed_bdl_iterator.get_layout.side_effect = [mock_layout_0, mock_layout_1]
-
+    (mock_layout_0, mock_layout_1), expected = mock_pattern_results(
+        mock_bdl_iterator_cls, mock_quickexact_func, input_pairs=1
+    )
     mock_can_pos_charge.return_value = False
-    mock_quickexact_func.side_effect = [mock_sim_result_pattern_0, mock_sim_result_pattern_1]
     progress_calls = []
 
     def progress_callback(p: int, _: str) -> None:
@@ -181,7 +166,11 @@ def test_run_simulation_quickexact_success(
 
     # Act
     caplog.set_level(logging.DEBUG)  # Set the log level to DEBUG to capture all logs
-    result = service.run_simulation_at_point(mock_layout_model, default_settings, parameter_point, progress_callback)
+    default_settings.operational_domain.operational_condition = OperationalCondition.REJECT_KINKS
+    with patch(f"{MODULE_PATH}.kink_induced_non_operational_input_patterns", return_value={1}) as kink_patterns:
+        result = service.run_simulation_at_point(gate_layout, default_settings, parameter_point, progress_callback)
+    kink_patterns.assert_called_once_with(*mock_op_patterns.call_args.args)
+    assert result.kink_induced_patterns == {1}
 
     # Assert results
     assert isinstance(result, SinglePointResult)
@@ -189,11 +178,11 @@ def test_run_simulation_quickexact_success(
     assert result.positive_charges_occurred is False
     assert result.error_message is None
     assert len(result.results) == 2
-    assert result.results[0] is mock_sim_result_pattern_0
-    assert result.results[1] is mock_sim_result_pattern_1
+    assert result.results[0] is expected[0]
+    assert result.results[1] is expected[1]
 
     # Assert mocks called
-    mock_can_pos_charge.assert_called_once_with(mock_layout_model.sidb_layout, mock_sim_params_instance)
+    mock_can_pos_charge.assert_called_once_with(gate_layout.sidb_layout, mock_sim_params_instance)
     assert mock_quickexact_func.call_count == 2
     mock_is_op_params_cls.assert_called_once()
     mock_op_patterns.assert_called_once()
@@ -227,7 +216,7 @@ def test_run_simulation_exgs_success(
     mock_is_op_params_cls: MagicMock,
     mock_op_patterns: Mock,
     service: SimulationService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     exgs_settings: ApplicationSettingsModel,
     parameter_point: SimulationSweepPointType,
 ) -> None:
@@ -235,24 +224,18 @@ def test_run_simulation_exgs_success(
     # Arrange mocks
     mock_op_patterns.return_value = set()
     mock_sim_params_instance = mock_sim_params_cls.return_value
-    mock_bdl_iterator_main_instance = mock_bdl_iterator_cls.return_value
-    mock_bdl_iterator_main_instance.num_input_pairs.return_value = 1
-
-    mock_indexed_bdl_iterator = MagicMock(name="indexed_bdl_iterator")
-    mock_bdl_iterator_main_instance.__getitem__.return_value = mock_indexed_bdl_iterator
-    mock_layout_0 = MagicMock(name="layout_0")
-    mock_layout_1 = MagicMock(name="layout_1")
-    mock_indexed_bdl_iterator.get_layout.side_effect = [mock_layout_0, mock_layout_1]
+    (mock_layout_0, mock_layout_1), expected = mock_pattern_results(
+        mock_bdl_iterator_cls, mock_exgs_func, input_pairs=1
+    )
     mock_can_pos_charge.return_value = False
-    mock_exgs_func.side_effect = [mock_sim_result_pattern_0, mock_sim_result_pattern_1]
 
     # Act
-    result = service.run_simulation_at_point(mock_layout_model, exgs_settings, parameter_point)
+    result = service.run_simulation_at_point(gate_layout, exgs_settings, parameter_point)
 
     # Assert results
     assert isinstance(result, SinglePointResult)
-    assert result.results[0] is mock_sim_result_pattern_0
-    assert result.results[1] is mock_sim_result_pattern_1
+    assert result.results[0] is expected[0]
+    assert result.results[1] is expected[1]
 
     # Assert mocks called
     assert mock_exgs_func.call_count == 2
@@ -276,7 +259,7 @@ def test_run_simulation_quicksim_success(
     mock_is_op_params_cls: MagicMock,
     mock_op_patterns: Mock,
     service: SimulationService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     quicksim_settings: ApplicationSettingsModel,
     parameter_point: SimulationSweepPointType,
 ) -> None:
@@ -284,24 +267,18 @@ def test_run_simulation_quicksim_success(
     # Arrange mocks
     mock_op_patterns.return_value = set()
     mock_qs_params_instance = mock_qs_params_cls.return_value
-    mock_bdl_iterator_main_instance = mock_bdl_iterator_cls.return_value
-    mock_bdl_iterator_main_instance.num_input_pairs.return_value = 1
-
-    mock_indexed_bdl_iterator = MagicMock(name="indexed_bdl_iterator")
-    mock_bdl_iterator_main_instance.__getitem__.return_value = mock_indexed_bdl_iterator
-    mock_layout_0 = MagicMock(name="layout_0")
-    mock_layout_1 = MagicMock(name="layout_1")
-    mock_indexed_bdl_iterator.get_layout.side_effect = [mock_layout_0, mock_layout_1]
+    (mock_layout_0, mock_layout_1), expected = mock_pattern_results(
+        mock_bdl_iterator_cls, mock_quicksim_func, input_pairs=1
+    )
     mock_can_pos_charge.return_value = False
-    mock_quicksim_func.side_effect = [mock_sim_result_pattern_0, mock_sim_result_pattern_1]
 
     # Act
-    result = service.run_simulation_at_point(mock_layout_model, quicksim_settings, parameter_point)
+    result = service.run_simulation_at_point(gate_layout, quicksim_settings, parameter_point)
 
     # Assert results
     assert isinstance(result, SinglePointResult)
-    assert result.results[0] is mock_sim_result_pattern_0
-    assert result.results[1] is mock_sim_result_pattern_1
+    assert result.results[0] is expected[0]
+    assert result.results[1] is expected[1]
 
     # Assert mocks called
     assert mock_quicksim_func.call_count == 2
@@ -327,7 +304,7 @@ def test_run_simulation_presence_encoding(
     mock_is_op_params_cls: MagicMock,
     mock_op_patterns: Mock,
     service: SimulationService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     presence_encoding_settings: ApplicationSettingsModel,
     parameter_point: SimulationSweepPointType,
 ) -> None:
@@ -337,25 +314,12 @@ def test_run_simulation_presence_encoding(
     mock_can_pos_charge.return_value = False
     mock_qe_params_instance = mock_qe_params_cls.return_value
 
-    # Setup for 4 input patterns (2^2)
-    num_patterns = 4
-    mock_sim_results = [MagicMock(spec=sidb_simulation_result_100, name=f"sim_result_{i}") for i in range(num_patterns)]
-    mock_quickexact_func.side_effect = mock_sim_results
-
     mock_bdl_params_instance = mock_bdl_params_cls.return_value
-    mock_bdl_iterator_main_instance = mock_bdl_iterator_cls.return_value
-    mock_bdl_iterator_main_instance.num_input_pairs.return_value = 2  # Results in 2^2 = 4 patterns
-
-    # Mock for the object returned by __getitem__ for the BDL iterator
-    mock_indexed_bdl_iterator = MagicMock(name="indexed_bdl_iterator_presence")
-    mock_bdl_iterator_main_instance.__getitem__.return_value = mock_indexed_bdl_iterator
-
-    # Mock layouts returned by get_layout for each pattern
-    mock_layouts = [MagicMock(name=f"layout_pattern_{i}") for i in range(num_patterns)]
-    mock_indexed_bdl_iterator.get_layout.side_effect = mock_layouts
+    mock_layouts, mock_sim_results = mock_pattern_results(mock_bdl_iterator_cls, mock_quickexact_func, input_pairs=2)
+    num_patterns = len(mock_layouts)
 
     # Act
-    result = service.run_simulation_at_point(mock_layout_model, presence_encoding_settings, parameter_point)
+    result = service.run_simulation_at_point(gate_layout, presence_encoding_settings, parameter_point)
 
     # Assert: Check the attribute on the *instance* that was created
     assert mock_bdl_params_instance.input_bdl_config == input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
@@ -384,7 +348,7 @@ def test_run_simulation_positive_charges_warning(
     mock_is_op_params_cls: MagicMock,
     mock_op_patterns: Mock,
     service: SimulationService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     default_settings: ApplicationSettingsModel,
     parameter_point: SimulationSweepPointType,
     caplog: pytest.LogCaptureFixture,
@@ -398,7 +362,7 @@ def test_run_simulation_positive_charges_warning(
 
     # Act
     caplog.set_level(logging.WARNING)
-    result = service.run_simulation_at_point(mock_layout_model, default_settings, parameter_point)
+    result = service.run_simulation_at_point(gate_layout, default_settings, parameter_point)
 
     # Assert results
     assert isinstance(result, SinglePointResult)
@@ -422,7 +386,7 @@ def test_run_simulation_pattern_error(
     mock_is_op_params_cls: MagicMock,
     mock_op_patterns: Mock,
     service: SimulationService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     default_settings: ApplicationSettingsModel,
     parameter_point: SimulationSweepPointType,
     caplog: pytest.LogCaptureFixture,
@@ -433,19 +397,30 @@ def test_run_simulation_pattern_error(
     mock_bdl_iterator_main_instance = mock_bdl_iterator_cls.return_value
     mock_bdl_iterator_main_instance.num_input_pairs.return_value = 2
 
-    mock_indexed_bdl_iterator = MagicMock(name="indexed_bdl_iterator")
-    mock_bdl_iterator_main_instance.__getitem__.return_value = mock_indexed_bdl_iterator
-    mock_indexed_bdl_iterator.get_layout.side_effect = [MagicMock() for _ in range(4)]
+    mock_layouts = [MagicMock(name=f"layout_pattern_{i}") for i in range(4)]
+    mock_indexed_bdl_iterators = []
+    for i, layout in enumerate(mock_layouts):
+        mock_indexed_bdl_iterator = MagicMock(name=f"indexed_bdl_iterator_{i}")
+        mock_indexed_bdl_iterator.get_layout.return_value = layout
+        mock_indexed_bdl_iterators.append(mock_indexed_bdl_iterator)
+
+    def get_indexed_bdl_iterator(pattern_idx: int) -> MagicMock:
+        return mock_indexed_bdl_iterators[pattern_idx]
+
+    mock_bdl_iterator_main_instance.__getitem__.side_effect = get_indexed_bdl_iterator
     mock_can_pos_charge.return_value = False
     sim_error = RuntimeError("Simulation failed!")
 
-    # Use mock results with spec
-    mock_quickexact_func.side_effect = [
-        mock_sim_result_pattern_0,
-        sim_error,
-        mock_sim_result_pattern_1,
-        mock_sim_result_pattern_1,
-    ]
+    def quickexact_side_effect(layout: MagicMock, _: object) -> MagicMock:
+        if layout is mock_layouts[0]:
+            return mock_sim_result_pattern_0
+        if layout is mock_layouts[1]:
+            raise sim_error
+        if layout in {mock_layouts[2], mock_layouts[3]}:
+            return mock_sim_result_pattern_1
+        pytest.fail(f"Unexpected layout passed to quickexact: {layout!r}")
+
+    mock_quickexact_func.side_effect = quickexact_side_effect
     progress_calls = []
 
     def progress_callback(p: int, _: str) -> None:
@@ -453,7 +428,7 @@ def test_run_simulation_pattern_error(
 
     # Act
     caplog.set_level(logging.ERROR)
-    result = service.run_simulation_at_point(mock_layout_model, default_settings, parameter_point, progress_callback)
+    result = service.run_simulation_at_point(gate_layout, default_settings, parameter_point, progress_callback)
 
     # Assert results
     assert isinstance(result, SinglePointResult)
@@ -464,6 +439,9 @@ def test_run_simulation_pattern_error(
     assert result.results[2] is mock_sim_result_pattern_1
     assert result.results[3] is mock_sim_result_pattern_1
     assert progress_calls == [25, 50, 75, 100]
+    assert mock_quickexact_func.call_count == 4
+    for layout in mock_layouts:
+        mock_quickexact_func.assert_any_call(layout, ANY)
 
     # Assert logging
     assert "Simulation failed for input pattern 1" in caplog.text
@@ -480,7 +458,7 @@ def test_run_simulation_unsupported_layout_type(
     mock_bdl_iterator_cls: Mock,
     mock_can_pos_charge: Mock,
     service: SimulationService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     default_settings: ApplicationSettingsModel,
     parameter_point: SimulationSweepPointType,
     caplog: pytest.LogCaptureFixture,
@@ -494,7 +472,7 @@ def test_run_simulation_unsupported_layout_type(
 
     def custom_isinstance_side_effect(obj: object, class_or_tuple_or_type: type | tuple[type, ...]) -> bool:
         # Check if this isinstance call is for the layout object within the service's type check
-        if obj is mock_layout_model.sidb_layout and (class_or_tuple_or_type in {sidb_100_lattice, sidb_111_lattice}):
+        if obj is gate_layout.sidb_layout and (class_or_tuple_or_type in {sidb_100_lattice, sidb_111_lattice}):
             return False  # Force the type check to fail for our specific layout object
         # For all other isinstance calls, use the original behavior
         return original_isinstance_func(obj, class_or_tuple_or_type)
@@ -504,7 +482,7 @@ def test_run_simulation_unsupported_layout_type(
     # Act
     caplog.set_level(logging.ERROR)
     with pytest.raises(SimulationError) as excinfo:
-        service.run_simulation_at_point(mock_layout_model, default_settings, parameter_point)
+        service.run_simulation_at_point(gate_layout, default_settings, parameter_point)
 
     # Assert
     assert "Unsupported layout type for BDL iterator." in str(excinfo.value)

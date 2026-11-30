@@ -40,8 +40,8 @@ physical simulations—one for each possible input pattern of _L_.
 First, clone the repository to your local machine using Git:
 
 ```bash
-git clone https://github.com/cda-tum/opdom-explore.git
-cd opdom-explore
+git clone https://github.com/cda-tum/mnt-opdom-explorer.git
+cd mnt-opdom-explorer
 ```
 
 ### 🖥️ Step 2: Running the Application
@@ -55,17 +55,18 @@ pip install uv
 Second, to start the _Operational Domain Explorer_, run the application as follows:
 
 ```bash
-cd src/mnt/opdom_explorer/
-uv run main.py
+uv run --locked mnt-ode
 ```
 
 ### ✅ Step 3: Running Tests
 
-1. Run the tests:
+Run the tests on the current Python version.
 
-   ```bash
-   uvx nox -s tests --verbose
-   ```
+```bash
+uv run --locked --group test pytest
+```
+
+Use `uvx nox -s tests` to run the suite on Python 3.10 through 3.13. On headless Linux, set `QT_QPA_PLATFORM=offscreen`.
 
 ### 🌌 Step 4: How to explore your first Operational Domain
 
@@ -96,6 +97,8 @@ uv run main.py
    Analyze the operational domain by clicking the plot to gain insights into charge distribution at any parameter point and understand why the gate is operational or not. Blue, gray, and red represent negatively, neutrally, and positively charged SiDBs, respectively. Use the slider below the layout plot to explore the charge distribution for different input patterns. Note that if the gate is inoperable for any input pattern, it is considered inoperable overall. To aid in the analysis, the output binary-dot logic (BDL) pair is framed with a green or red rectangle to represent operational or non-operational behavior, respectively. In addition, if the gate is non-operational due to the presence of kinks, a red `⚡` symbol is displayed.
 
 ## 🤝 **Contributing**
+
+The application entry point composes the Qt views, view models and simulation services. Views display state and forward user actions. View models own the current layout, settings and simulation session. Native simulations run in a child process so the window stays responsive during a sweep. Leaving the results page stops that calculation.
 
 If you're interested in contributing, feel free to fork the repository and submit pull requests. Make sure to follow the coding guidelines and run tests before submitting your PR.
 

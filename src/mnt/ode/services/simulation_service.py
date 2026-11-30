@@ -16,6 +16,7 @@ from mnt.pyfiction import (
     exhaustive_ground_state_simulation,
     input_bdl_configuration,
     is_operational_params,
+    kink_induced_non_operational_input_patterns,
     operational_input_patterns,
     operational_status,
     quickexact,
@@ -31,6 +32,7 @@ from ..models import (
     ApplicationSettingsModel,
     InputSignalEncoding,
     LayoutModel,
+    OperationalCondition,
     SettingsToSymbols,
     SiDBLayoutType,
     SimulationEngine,
@@ -39,6 +41,7 @@ from ..models import (
     SinglePointResult,
     SweepDimension,
 )
+from .gate_specification import gate_specification
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -80,6 +83,19 @@ class SimulationService:
         """
         logger.info("Starting simulation for parameter point: %s", parameter_point)
 
+        if isinstance(layout_model.sidb_layout, sidb_100_lattice):
+            bdl_iterator_type = bdl_input_iterator_100
+        elif isinstance(layout_model.sidb_layout, sidb_111_lattice):
+            bdl_iterator_type = bdl_input_iterator_111
+        else:
+            msg = "Unsupported layout type for BDL iterator."
+            raise SimulationError(msg)
+
+        try:
+            target = gate_specification(layout_model.sidb_layout, settings.gate_function.boolean_function)
+        except ValueError as exc:
+            raise SimulationError(str(exc)) from exc
+
         # 1. Configure Simulation Parameters
         sim_params = sidb_simulation_parameters()
         sim_params.base = 3
@@ -102,14 +118,6 @@ class SimulationService:
             bdl_params.input_bdl_config = input_bdl_configuration.PERTURBER_DISTANCE_ENCODED
         else:
             bdl_params.input_bdl_config = input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
-
-        if isinstance(layout_model.sidb_layout, sidb_100_lattice):
-            bdl_iterator_type = bdl_input_iterator_100
-        elif isinstance(layout_model.sidb_layout, sidb_111_lattice):
-            bdl_iterator_type = bdl_input_iterator_111
-        else:
-            msg = "Unsupported layout type for BDL iterator."
-            raise SimulationError(msg)
 
         # Instantiate iterator to get num_input_pairs.
         iterator_instance = bdl_iterator_type(layout_model.sidb_layout, bdl_params)
@@ -198,10 +206,11 @@ class SimulationService:
         is_op_params.simulation_parameters = sim_params
         is_op_params.sim_engine = SettingsToSymbols.ENGINE_MAP[settings.physical_simulation.engine]
 
-        patterns = operational_input_patterns(
-            layout_model.sidb_layout,
-            [SettingsToSymbols.BOOLEAN_FUNC_MAP[settings.gate_function.boolean_function]()],
-            is_op_params,
+        patterns = operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
+        kink_induced_patterns = (
+            kink_induced_non_operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
+            if settings.operational_domain.operational_condition == OperationalCondition.REJECT_KINKS
+            else set()
         )
         operational_patterns = {
             i: operational_status.OPERATIONAL if i in patterns else operational_status.NON_OPERATIONAL
@@ -215,5 +224,6 @@ class SimulationService:
             parameter_point=parameter_point,
             results=simulation_results,
             operational_patterns=operational_patterns,
+            kink_induced_patterns=kink_induced_patterns,
             positive_charges_occurred=positive_charges,
         )

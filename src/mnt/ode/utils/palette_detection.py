@@ -17,7 +17,7 @@ def is_dark_mode() -> bool:
     """
     try:
         app = QApplication.instance()
-        if app is None:
+        if not isinstance(app, QApplication):
             logger.warning("QApplication instance not found for dark mode detection. Assuming light mode.")
             return False
         palette = app.palette()

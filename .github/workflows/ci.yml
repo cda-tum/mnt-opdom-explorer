@@ -7,12 +7,14 @@ on:
   pull_request:
     branches:
       - main
+      - mvvm
   merge_group:
   workflow_dispatch:
 
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
 
@@ -29,6 +31,15 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+
+      - name: Install Linux Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
+
+      - name: Install supported Python versions
+        run: uv python install 3.10 3.11 3.12 3.13
 
       - name: 🐍 Test
         run: uvx nox -s tests --verbose

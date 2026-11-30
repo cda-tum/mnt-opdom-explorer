@@ -32,7 +32,6 @@ from mnt.pyfiction import (
     operational_condition,
     operational_domain,
     operational_domain_value_range,
-    sidb_100_lattice,
     sidb_simulation_engine,
     sweep_parameter,
 )
@@ -43,29 +42,6 @@ if TYPE_CHECKING:
 MODULE_PATH = "mnt.ode.services.operational_domain_service"
 
 # --- Fixtures ---
-
-
-@pytest.fixture
-def mock_layout_100() -> Mock:
-    """Provides a mock sidb_100_lattice layout object.
-
-    Returns:
-        A MagicMock object simulating sidb_100_lattice.
-    """
-    return MagicMock(spec=sidb_100_lattice, name="sidb_100_lattice_mock")
-
-
-@pytest.fixture
-def mock_layout_model(mock_layout_100: Mock) -> LayoutModel:
-    """Provides a LayoutModel instance with a mock layout.
-
-    Args:
-        mock_layout_100: The mock layout object fixture.
-
-    Returns:
-        A LayoutModel instance containing the mock layout.
-    """
-    return LayoutModel(source_file_path=Path("/fake/path.sqd"), sidb_layout=mock_layout_100)
 
 
 @pytest.fixture
@@ -211,7 +187,7 @@ def mock_fiction_classes() -> Iterator[dict[str, Mock]]:
 
 def test_calculate_grid_search_success(
     service: OperationalDomainService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     default_settings: ApplicationSettingsModel,
     mock_fiction_classes: dict[str, Mock],
     mock_op_domain_result: Mock,
@@ -221,13 +197,13 @@ def test_calculate_grid_search_success(
     mock_fiction_classes["grid_search"].return_value = mock_op_domain_result
 
     # Act
-    result = service.calculate_operational_domain(mock_layout_model, default_settings)
+    result = service.calculate_operational_domain(gate_layout, default_settings)
 
     # Assert
     assert isinstance(result, OperationalDomainResultModel)
     assert result.op_domain is mock_op_domain_result
     mock_fiction_classes["grid_search"].assert_called_once_with(
-        mock_layout_model.sidb_layout,
+        gate_layout.sidb_layout,
         ANY,
         ANY,
         ANY,
@@ -241,7 +217,7 @@ def test_calculate_grid_search_success(
 
 def test_calculate_random_sampling_success(
     service: OperationalDomainService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     random_sampling_settings: ApplicationSettingsModel,
     mock_fiction_classes: dict[str, Mock],
     mock_op_domain_result: Mock,
@@ -252,13 +228,13 @@ def test_calculate_random_sampling_success(
     expected_samples = 1000
 
     # Act
-    result = service.calculate_operational_domain(mock_layout_model, random_sampling_settings)
+    result = service.calculate_operational_domain(gate_layout, random_sampling_settings)
 
     # Assert
     assert isinstance(result, OperationalDomainResultModel)
     assert result.op_domain is mock_op_domain_result
     mock_fiction_classes["random_sampling"].assert_called_once_with(
-        mock_layout_model.sidb_layout,
+        gate_layout.sidb_layout,
         ANY,
         expected_samples,
         ANY,
@@ -268,7 +244,7 @@ def test_calculate_random_sampling_success(
 
 def test_calculate_flood_fill_success(
     service: OperationalDomainService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     flood_fill_settings: ApplicationSettingsModel,
     mock_fiction_classes: dict[str, Mock],
     mock_op_domain_result: Mock,
@@ -279,13 +255,13 @@ def test_calculate_flood_fill_success(
     expected_samples = 100
 
     # Act
-    result = service.calculate_operational_domain(mock_layout_model, flood_fill_settings)
+    result = service.calculate_operational_domain(gate_layout, flood_fill_settings)
 
     # Assert
     assert isinstance(result, OperationalDomainResultModel)
     assert result.op_domain is mock_op_domain_result
     mock_fiction_classes["flood_fill"].assert_called_once_with(
-        mock_layout_model.sidb_layout,
+        gate_layout.sidb_layout,
         ANY,
         expected_samples,
         ANY,
@@ -295,7 +271,7 @@ def test_calculate_flood_fill_success(
 
 def test_calculate_contour_tracing_success(
     service: OperationalDomainService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     contour_tracing_settings: ApplicationSettingsModel,
     mock_fiction_classes: dict[str, Mock],
     mock_op_domain_result: Mock,
@@ -306,13 +282,13 @@ def test_calculate_contour_tracing_success(
     expected_samples = 100
 
     # Act
-    result = service.calculate_operational_domain(mock_layout_model, contour_tracing_settings)
+    result = service.calculate_operational_domain(gate_layout, contour_tracing_settings)
 
     # Assert
     assert isinstance(result, OperationalDomainResultModel)
     assert result.op_domain is mock_op_domain_result
     mock_fiction_classes["contour_tracing"].assert_called_once_with(
-        mock_layout_model.sidb_layout,
+        gate_layout.sidb_layout,
         ANY,
         expected_samples,
         ANY,
@@ -322,7 +298,7 @@ def test_calculate_contour_tracing_success(
 
 def test_calculate_contour_tracing_fails_3d(
     service: OperationalDomainService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     three_dim_settings: ApplicationSettingsModel,
 ) -> None:
     """Test Contour Tracing raises error for 3D sweeps."""
@@ -336,12 +312,12 @@ def test_calculate_contour_tracing_fails_3d(
         ApplicationSettingsModel.model_validate(settings_3d_contour.model_dump())
 
     with pytest.raises(OperationalDomainError, match="Contour Tracing algorithm is not compatible with 3D sweeps"):
-        service.calculate_operational_domain(mock_layout_model, settings_3d_contour)
+        service.calculate_operational_domain(gate_layout, settings_3d_contour)
 
 
 def test_calculate_parameter_mapping(
     service: OperationalDomainService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     default_settings: ApplicationSettingsModel,
     mock_fiction_classes: dict[str, Mock],
     mock_op_domain_result: Mock,
@@ -357,7 +333,7 @@ def test_calculate_parameter_mapping(
     default_settings.operational_domain.y_sweep.dimension = SweepDimension.EPSILON_R
 
     # Act
-    service.calculate_operational_domain(mock_layout_model, default_settings)
+    service.calculate_operational_domain(gate_layout, default_settings)
 
     # Assert on the arguments passed to the final fiction call (grid_search)
     mock_fiction_classes["grid_search"].assert_called_once()
@@ -372,7 +348,7 @@ def test_calculate_parameter_mapping(
     assert bdl_params_arg.input_bdl_config == input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
     assert len(sweep_dims_arg) == 2
     assert sweep_dims_arg[0].dimension == sweep_parameter.MU_MINUS
-    assert sweep_dims_arg[0].min == -0.4
+    assert sweep_dims_arg[0].min == pytest.approx(-0.4)
     assert sweep_dims_arg[1].dimension == sweep_parameter.EPSILON_R
 
 
@@ -390,7 +366,7 @@ def test_calculate_missing_layout(
 
 def test_calculate_fiction_error(
     service: OperationalDomainService,
-    mock_layout_model: LayoutModel,
+    gate_layout: LayoutModel,
     default_settings: ApplicationSettingsModel,
     mock_fiction_classes: dict[str, Mock],
 ) -> None:
@@ -401,4 +377,4 @@ def test_calculate_fiction_error(
 
     # Act & Assert
     with pytest.raises(OperationalDomainError, match="Operational domain calculation failed: Internal pyfiction error"):
-        service.calculate_operational_domain(mock_layout_model, default_settings)
+        service.calculate_operational_domain(gate_layout, default_settings)

@@ -107,17 +107,11 @@ def test_operational_domain_default_samples_contour() -> None:
     assert model.random_samples == 100
 
 
-# Test overriding behavior (note: validator overwrites initial value with standard default)
-def test_operational_domain_override_samples_behavior() -> None:
-    """Test behavior when samples are provided during init (validator overwrites)."""
-    # Provide a value during init
+def test_explicit_samples_survive_validation() -> None:
+    """User-provided sample counts survive initialization and revalidation."""
     model = OperationalDomainSettingsModel(algorithm=OperationalDomainAlgorithm.RANDOM_SAMPLING, random_samples=555)
-    # Validator runs *after* init and sets the standard default for the algorithm
-    assert model.random_samples == 1000
-
-    # To set a non-standard value, do it *after* initialization
-    model.random_samples = 555
     assert model.random_samples == 555
+    assert OperationalDomainSettingsModel.model_validate(model.model_dump()).random_samples == 555
 
 
 def test_operational_domain_unique_dimensions_valid() -> None:
@@ -149,6 +143,34 @@ def test_operational_domain_unique_dimensions_valid() -> None:
         ),
     )
     assert model_with_none.z_sweep.dimension == SweepDimension.NONE
+
+
+@pytest.mark.parametrize(
+    ("axis", "dimension", "error"),
+    [
+        ("x_sweep", SweepDimension.NONE, "X and Y must each have a sweep dimension"),
+        ("y_sweep", SweepDimension.NONE, "X and Y must each have a sweep dimension"),
+        ("y_sweep", SweepDimension.EPSILON_R, "Each active sweep dimension must be unique"),
+        ("z_sweep", SweepDimension.LAMBDA_TF, "Each active sweep dimension must be unique"),
+    ],
+)
+def test_invalid_sweep_dimensions(axis: str, dimension: SweepDimension, error: str) -> None:
+    """Reject missing required axes and repeated dimensions when loading settings."""
+    settings = OperationalDomainSettingsModel().model_dump()
+    settings[axis] = SweepDimensionModel.for_dimension(dimension).model_dump()
+    with pytest.raises(ValidationError, match=error):
+        OperationalDomainSettingsModel.model_validate(settings)
+
+
+def test_operational_domain_rejects_logarithmic_3d_axis() -> None:
+    """Reject a logarithmic 3D axis even when its range is positive."""
+    with pytest.raises(ValidationError, match="Logarithmic axes require a 2D sweep"):
+        OperationalDomainSettingsModel(
+            x_sweep=SweepDimensionModel(
+                dimension=SweepDimension.EPSILON_R, parameter_range=ParameterRangeModel(scale=AxisScale.LOGARITHMIC)
+            ),
+            z_sweep=SweepDimensionModel.for_dimension(SweepDimension.MU_MINUS),
+        )
 
 
 def test_operational_domain_contour_tracing_3d_invalid() -> None:

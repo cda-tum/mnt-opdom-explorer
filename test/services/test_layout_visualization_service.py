@@ -135,17 +135,18 @@ def default_charge_layout_config() -> ChargeLayoutVisualizationConfiguration:
 
 @pytest.fixture(autouse=True)
 def mock_plt() -> Iterator[dict[str, Mock]]:
-    """Mocks matplotlib.pyplot and related objects.
+    """Provide an unmanaged Figure and Axes for inspecting plot construction.
 
     Yields:
-        A dictionary containing the mocked 'subplots', 'close', 'fig', and 'ax' objects.
+        The figure factory and its axes.
     """
-    with patch(f"{MODULE_PATH}.plt.subplots") as mock_subplots, patch(f"{MODULE_PATH}.plt.close") as mock_close:
-        mock_fig = MagicMock(spec=Figure)
-        mock_ax = MagicMock(spec=Axes)
-        mock_fig.patch = MagicMock(name="figure_patch")
-        mock_subplots.return_value = (mock_fig, mock_ax)
-        yield {"subplots": mock_subplots, "close": mock_close, "fig": mock_fig, "ax": mock_ax}
+    with patch(f"{MODULE_PATH}.Figure") as figure_factory:
+        fig = MagicMock(spec=Figure)
+        ax = MagicMock(spec=Axes)
+        fig.patch = MagicMock(name="figure_patch")
+        fig.subplots.return_value = ax
+        figure_factory.return_value = fig
+        yield {"figure": figure_factory, "fig": fig, "ax": ax}
 
 
 @pytest.fixture(autouse=True)
@@ -174,7 +175,7 @@ def mock_fiction_funcs() -> Iterator[dict[str, Mock]]:
         mock_nm_pos.side_effect = lambda _, coord: (coord.x * 0.384, coord.y * 0.225)
 
         # Configure detect_bdl_pairs based on cell_type argument
-        def detect_pairs_side_effect(cell_type: sidb_technology.cell_type) -> list[Mock]:
+        def detect_pairs_side_effect(_layout: object, cell_type: sidb_technology.cell_type) -> list[Mock]:
             if cell_type == sidb_technology.cell_type.INPUT:
                 return [input_pair]
             if cell_type == sidb_technology.cell_type.OUTPUT:
@@ -194,8 +195,7 @@ def mock_fiction_funcs() -> Iterator[dict[str, Mock]]:
         mock_layout_i1.bounding_box_2d.return_value = (offset_coordinate(0, 0), offset_coordinate(5, 5))
         mock_layout_i1.cells.return_value = [offset_coordinate(2, 2)]
         mock_layout_i1.is_within_bounds.return_value = True
-        mock_iter_instance.get_layout.side_effect = [mock_layout_i0, mock_layout_i1]
-        mock_iter_instance.__iadd__.return_value = mock_iter_instance
+        mock_iter_instance.__getitem__.return_value.get_layout.side_effect = [mock_layout_i0, mock_layout_i1]
         mock_iter_100.return_value = mock_iter_instance
 
         yield {
@@ -231,8 +231,31 @@ def test_create_layout_svgs_success(
     # Assert
     assert len(svgs) == 2
     assert all(isinstance(svg, (bytes, type(None))) for svg in svgs)
-    assert mock_plt["subplots"].call_count == 2
+    assert mock_plt["figure"].call_count == 2
     assert mock_plt["ax"].plot.call_count > 0
+
+
+def test_create_layout_svgs_ignores_qt_thread_pool(
+    mock_layout_model: LayoutModel,
+    default_visualization_options: LayoutVisualizationOptions,
+    mock_fiction_funcs: dict[str, Mock],
+) -> None:
+    """Test that the preserved thread_pool parameter is no longer used internally."""
+    # Arrange
+    mock_fiction_funcs["iter_instance"].num_input_pairs.return_value = 1
+    thread_pool = Mock()
+
+    # Act
+    svgs = LayoutVisualizationService.create_layout_svgs(
+        layout=mock_layout_model,
+        bdl_encoding=InputSignalEncoding.DISTANCE,
+        options=default_visualization_options,
+        thread_pool=thread_pool,
+    )
+
+    # Assert
+    assert len(svgs) == 2
+    thread_pool.start.assert_not_called()
 
 
 def test_create_layout_svgs_no_layout() -> None:
@@ -249,7 +272,7 @@ def test_create_layout_svgs_iterator_error(mock_layout_model: LayoutModel, mock_
     mock_fiction_funcs["iter_100"].side_effect = ValueError("Iterator creation failed")
 
     # Act & Assert
-    with pytest.raises(LayoutVisualizationError, match="Failed to generate all layout SVGs"):
+    with pytest.raises(LayoutVisualizationError, match="Failed to generate layout preview"):
         LayoutVisualizationService.create_layout_svgs(
             layout=mock_layout_model, bdl_encoding=InputSignalEncoding.DISTANCE
         )
@@ -275,8 +298,30 @@ def test_create_charge_distribution_svgs_success(
     # Assert
     assert len(svgs) == 2
     assert all(isinstance(svg, (bytes, type(None))) for svg in svgs)
-    assert mock_plt["subplots"].call_count == 2
+    assert mock_plt["figure"].call_count == 2
     assert mock_plt["ax"].plot.call_count > 0
+
+
+def test_create_charge_distribution_svgs_ignores_qt_thread_pool(
+    mock_layout_100: Mock,
+    mock_charge_layout_100: Mock,
+    default_visualization_options: LayoutVisualizationOptions,
+) -> None:
+    """Test that charge distribution rendering no longer dispatches QRunnable workers."""
+    # Arrange
+    thread_pool = Mock()
+
+    # Act
+    svgs = LayoutVisualizationService.create_charge_distribution_svgs(
+        original_layout=mock_layout_100,
+        charge_layouts=[mock_charge_layout_100, mock_charge_layout_100],
+        options=default_visualization_options,
+        thread_pool=thread_pool,
+    )
+
+    # Assert
+    assert len(svgs) == 2
+    thread_pool.start.assert_not_called()
 
 
 def test_create_charge_distribution_svgs_mismatched_lengths(
@@ -319,7 +364,7 @@ def test_create_charge_distribution_svgs_with_none_in_list(
     assert isinstance(svgs[0], (bytes, type(None)))
     assert svgs[1] is None
     assert isinstance(svgs[2], (bytes, type(None)))
-    assert mock_plt["subplots"].call_count == 2
+    assert mock_plt["figure"].call_count == 2
 
 
 # --- Tests for _create_single_svg (indirectly via public methods, or directly mocking helpers) ---
@@ -370,7 +415,7 @@ def test_create_single_svg_handles_plotting_exception(
     mock_plt: dict[str, Mock],
     default_charge_layout_config: ChargeLayoutVisualizationConfiguration,
 ) -> None:
-    """Test that _create_single_svg returns None and closes figure on exception."""
+    """Test that _create_single_svg returns None on exception."""
     # Arrange
     mock_plt["ax"].plot.side_effect = ValueError("Plotting failed")
 
@@ -388,4 +433,45 @@ def test_create_single_svg_handles_plotting_exception(
 
     # Assert
     assert svg_bytes is None
-    mock_plt["close"].assert_called_once_with(mock_plt["fig"])
+    mock_plt["fig"].savefig.assert_not_called()
+
+
+def test_kink_rejection_marks_charge_plot(
+    mock_layout_100: Mock,
+    mock_charge_layout_100: Mock,
+    mock_plt: dict[str, Mock],
+) -> None:
+    """A pattern rejected exclusively due to a kink displays the lightning symbol."""
+    LayoutVisualizationService.create_charge_distribution_svgs(
+        original_layout=mock_layout_100,
+        charge_layouts=[mock_charge_layout_100],
+        operational_statuses=[operational_status.NON_OPERATIONAL],
+        kink_statuses=[operational_status.NON_OPERATIONAL],
+    )
+    labels = [call.args[2] for call in mock_plt["ax"].text.call_args_list]
+    assert "⚡" in labels
+
+
+def test_many_inputs_render_only_selected_pattern(
+    mock_layout_model: LayoutModel, mock_fiction_funcs: dict[str, Mock], mock_plt: dict[str, Mock]
+) -> None:
+    """A 40-pair layout can preview a single index without visiting other combinations."""
+    iterator = mock_fiction_funcs["iter_instance"]
+    iterator.num_input_pairs.return_value = 40
+    count, svg = LayoutVisualizationService.create_layout_preview(mock_layout_model, InputSignalEncoding.PRESENCE, 171)
+    assert count == 2**40
+    assert svg is not None
+    iterator.__getitem__.assert_called_once_with(171)
+    mock_plt["figure"].assert_called_once()
+
+
+def test_charge_preview_survives_input_label_failure(
+    mock_layout_100: Mock, mock_charge_layout_100: Mock, mock_fiction_funcs: dict[str, Mock], mock_plt: dict[str, Mock]
+) -> None:
+    """A failure counting input pairs still allows the charge distribution to be rendered."""
+    mock_fiction_funcs["iter_100"].side_effect = ValueError("Cannot determine input pairs")
+    (svg,) = LayoutVisualizationService.create_charge_distribution_svgs(mock_layout_100, [mock_charge_layout_100])
+
+    assert svg is not None
+    mock_plt["fig"].savefig.assert_called_once()
+    mock_plt["ax"].text.assert_not_called()

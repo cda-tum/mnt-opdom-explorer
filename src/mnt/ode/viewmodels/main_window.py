@@ -1,370 +1,224 @@
-"""ViewModel for the MainWindow."""
+"""Coordinate layout loading, settings, simulations and application navigation."""
 
 from __future__ import annotations
 
-import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QObject, QThreadPool, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QMetaObject, QObject, QThreadPool, pyqtSignal, pyqtSlot
 
-from ..models import (
-    ApplicationSettingsModel,
-    InputSignalEncoding,
-    LayoutModel,
-    OperationalDomainPlotOptions,
-)
-from ..tasks import GenerateLayoutPlotsTask, LoadFileTask, PixmapConversionTask
-from ..views.theme import get_theme_colors
+from ..models import ApplicationSettingsModel, AxisScale, LayoutModel, OperationalDomainPlotOptions, SweepDimension
+from ..tasks import LoadFileTask
+from .layout_preview import LayoutPreviewViewModel
 from .operational_domain import OperationalDomainViewModel
 from .settings import SettingsViewModel
+from .welcome import WelcomeViewModel
 
 if TYPE_CHECKING:
-    from PyQt6.QtGui import QPixmap
+    from ..services import LayoutVisualizationService, SQDFileService
 
-    from ..services import (
-        LayoutVisualizationService,
-        SQDFileService,
-    )
+OperationalDomainViewModelFactory = Callable[
+    [LayoutModel, ApplicationSettingsModel, OperationalDomainPlotOptions],
+    OperationalDomainViewModel,
+]
 
-logger = logging.getLogger(__name__)
+_READY_MESSAGE = "Ready. Please load an SQD file."
 
 
-class MainWindowViewModel(QObject):  # type: ignore[misc]
-    """ViewModel for the main application window."""
+class MainWindowViewModel(QObject):
+    """Own the current layout and the lifetime of its operational domain workflow."""
 
-    # Signals for View updates
-    is_busy_changed = pyqtSignal(bool, int)  # GUI switches from busy to idle or vice versa
-    status_message_changed = pyqtSignal(str)  # New status message received
-    layout_loaded_changed = pyqtSignal(bool)  # Layout parsing started/completed
-    initial_layout_plots_ready = pyqtSignal(bool)  # Layout SVGs ready or failed
-    layout_pixmaps_ready = pyqtSignal(list, list)  # distance_pixmaps, presence_pixmaps
-
+    status_changed = pyqtSignal(bool, int, str)  # busy, percentage (-1 if indeterminate), message
     can_run_simulation_changed = pyqtSignal(bool)
-    current_file_name_changed = pyqtSignal(str)
+    welcome_requested = pyqtSignal()
+    settings_requested = pyqtSignal()
     operational_domain_vm_ready = pyqtSignal(OperationalDomainViewModel)
-
-    # Signals for CDS display
-    cds_pixmaps_ready = pyqtSignal(list)  # list[QPixmap]
-    reset_layout_display_requested = pyqtSignal()
 
     def __init__(
         self,
         sqd_file_service: SQDFileService,
         layout_viz_service: LayoutVisualizationService,
+        create_operational_domain_viewmodel: OperationalDomainViewModelFactory,
         thread_pool: QThreadPool | None = None,
+        welcome_viewmodel: WelcomeViewModel | None = None,
     ) -> None:
-        """Initialize the MainWindowViewModel.
-
-        Args:
-            sqd_file_service: Service for loading SQD files.
-            layout_viz_service: Service for visualizing layouts.
-            thread_pool: Optional thread pool for background tasks. If None, uses global instance.
-        """
+        """Bind the application workflow to its services and worker pool."""
         super().__init__()
-
         self._sqd_file_service = sqd_file_service
-        self._layout_viz_service = layout_viz_service
-        self._thread_pool = thread_pool or QThreadPool.globalInstance()
-        logger.info(
-            "MainWindowViewModel initialized. Using QThreadPool with max threads: %d",
-            self._thread_pool.maxThreadCount(),
-        )
+        self._create_operational_domain_viewmodel = create_operational_domain_viewmodel
+        self._thread_pool = thread_pool if thread_pool is not None else QThreadPool()
 
-        # --- State Properties ---
-        self._current_layout: LayoutModel | None = None
-        self._current_settings: ApplicationSettingsModel = ApplicationSettingsModel()
-        self._current_file_path: Path | None = None
-        self._is_busy: bool = False
-        self._status_message: str = "Ready. Please load an SQD file."
+        self._layout: LayoutModel | None = None
+        self._load_signals: QObject | None = None
+        self._domain: OperationalDomainViewModel | None = None
+        self._domain_connections: list[QMetaObject.Connection] = []
+        self._closed = False
+        self.is_busy = False
+        self.status_message = _READY_MESSAGE
 
-        self._active_bdl_encoding: InputSignalEncoding = InputSignalEncoding.DISTANCE
-        self._operational_domain_plot_options: OperationalDomainPlotOptions | None = None
-
-        # Layout visualizations with different input encodings
-        self._distance_layout_figures: list[bytes | None] = []
-        self._presence_layout_figures: list[bytes | None] = []
-
-        # Settings ViewModel for the settings panel
-        self._settings_vm = SettingsViewModel(initial_settings=self._current_settings)
-
-        # Emit initial state
-        self.status_message_changed.emit(self._status_message)
-
-    # --- Properties ---
+        self.welcome_vm = welcome_viewmodel or WelcomeViewModel(self)
+        self.preview_vm = LayoutPreviewViewModel(layout_viz_service, self._thread_pool, self)
+        self.settings_vm = SettingsViewModel(parent=self)
+        self.preview_vm.layout_prepared.connect(self._preview_prepared)
+        self.welcome_vm.file_selected.connect(self.load_sqd_file)
+        self.welcome_vm.error_occurred.connect(self._show_message)
+        self.settings_vm.settings_changed.connect(self._settings_changed)
+        self.settings_vm.run_simulation_requested.connect(self.request_operational_domain_simulation)
+        self._settings_changed(self.settings_vm.current_settings)
 
     @property
-    def is_busy(self) -> bool:
-        """Whether the application is busy with a background task.
-
-        Returns:
-            True if busy, False otherwise.
-        """
-        return self._is_busy
-
-    @is_busy.setter
-    def is_busy(self, value: bool) -> None:
-        """Update the busy state of the application.
-
-        Args:
-            value: True if the application is busy, False otherwise.
-        """
-        if self._is_busy != value:
-            self._is_busy = value
-            self.is_busy_changed.emit(self._is_busy, 0)  # Progress 0 for general busy state
-            self.emit_can_run_simulation_changed()
-
-    @property
-    def status_message(self) -> str:
-        """The current status message for the application.
-
-        Returns:
-            The current status message.
-        """
-        return self._status_message
-
-    @status_message.setter
-    def status_message(self, value: str) -> None:
-        """Set the status message of the application.
-
-        Args:
-            value: The new status message to set.
-        """
-        if self._status_message != value:
-            self._status_message = value
-            self.status_message_changed.emit(self._status_message)
+    def can_run_simulation(self) -> bool:
+        """Whether a prepared layout can start a run."""
+        return self._layout is not None and not self.is_busy and not self._closed
 
     @property
     def current_file_name(self) -> str:
-        """The name of the currently loaded file.
+        """File name of the active layout."""
+        return self._layout.source_file_path.name if self._layout is not None else ""
 
-        Returns:
-            The name of the currently loaded file, or 'No File Loaded' if none.
-        """
-        return self._current_file_path.name if self._current_file_path else "No File Loaded"
+    @pyqtSlot(ApplicationSettingsModel)
+    def _settings_changed(self, settings: ApplicationSettingsModel) -> None:
+        self.preview_vm.set_encoding(settings.gate_function.input_signal_encoding)
 
-    @property
-    def active_bdl_encoding(self) -> InputSignalEncoding:
-        """The currently active BDL encoding for layout display.
+    def _set_status(self, message: str, *, busy: bool = False, progress: int = -1) -> None:
+        self.is_busy = busy
+        self.status_message = message
+        self.status_changed.emit(busy, progress, message)
+        self.can_run_simulation_changed.emit(self.can_run_simulation)
 
-        Returns:
-            The active InputSignalEncoding.
-        """
-        return self._active_bdl_encoding
+    @pyqtSlot(str)
+    def load_sqd_file(self, file_path: str) -> None:
+        """Start a new layout and retire the previous layout's results."""
+        if self._closed or self._load_signals is not None:
+            return
+        self._discard_domain()
+        self._layout = None
+        self.preview_vm.set_layout(None)
+        self.welcome_requested.emit()
+        message = f"Loading {Path(file_path).name}..."
+        self._set_status(message, busy=True)
+        self.welcome_vm.set_loading_state(loading=True, message=message)
+        task = LoadFileTask(self._sqd_file_service, file_path)
+        self._load_signals = task.signals
+        task.signals.finished.connect(self._file_loaded)
+        self._thread_pool.start(task)
 
-    @property
-    def settings_vm(self) -> SettingsViewModel:
-        """Returns the SettingsViewModel instance for the settings panel."""
-        return self._settings_vm
-
-    # --- Commands and Slots ---
-
-    def emit_can_run_simulation_changed(self) -> None:
-        """Emits the can_run_simulation_changed signal based on current state."""
-        can_run = (self._current_layout is not None) and (not self.is_busy)
-        self.can_run_simulation_changed.emit(can_run)
-
-    @pyqtSlot(str)  # type: ignore[misc]
-    def load_sqd_file(self, file_path_str: str) -> None:
-        """Command to load an SQD file asynchronously.
-
-        Args:
-            file_path_str: The string path to the SQD file.
-        """
-        if self.is_busy:
-            logger.warning("Load SQD file command ignored: Already busy.")
-            self.status_message = "Operation in progress, please wait."
+    @pyqtSlot(object, str, str)
+    def _file_loaded(self, layout: LayoutModel | None, path: str, error: str) -> None:
+        if self._load_signals is None or self.sender() is not self._load_signals:
+            return
+        if layout is None:
+            self._load_failed(f"Error loading {Path(path).name}: {error or 'Unknown error'}")
             return
 
-        logger.info("Executing load_sqd_file command for: %s", file_path_str)
-        self.is_busy = True
-        self.status_message = f"Loading {Path(file_path_str).name}..."
+        self._layout = layout
+        message = f"Generating visualizations for {self.current_file_name}..."
+        self._set_status(message, busy=True)
+        self.welcome_vm.set_loading_state(loading=True, message=message)
+        self.preview_vm.set_layout(layout)
 
-        load_task = LoadFileTask(self._sqd_file_service, file_path_str)
-        load_task.signals.finished.connect(self._handle_load_file_finished)
-        self._thread_pool.start(load_task)
-
-    @pyqtSlot(LayoutModel, str, str)  # type: ignore[misc]
-    def _handle_load_file_finished(
-        self, layout_model: LayoutModel | None, file_path_str: str, error_message: str | None
-    ) -> None:
-        """Handle the result of the background file loading task.
-
-        Args:
-            layout_model: The loaded LayoutModel instance.
-            file_path_str: The string path to the SQD file.
-            error_message: An error message if loading failed, None if successful.
-        """
-        file_path = Path(file_path_str)
-        if layout_model:
-            self._current_layout = layout_model
-            self._current_file_path = file_path
-            self.current_file_name_changed.emit(self.current_file_name)
-            # Set a status message indicating further processing is ongoing
-            self.status_message = f"Preparing visualizations for {file_path.name}..."
-            # Also emit a progress/loading message for the welcome widget
-            self.status_message_changed.emit(f"Parsing complete. Preparing visualizations for {file_path.name}...")
-            logger.info("Layout loaded, path: %s. Triggering layout visualization.", self._current_file_path)
-            self._start_layout_plot_generation()
-        else:
-            self._current_layout = None
-            self._current_file_path = None
-            self.current_file_name_changed.emit(self.current_file_name)
-            self.status_message = f"Error loading {file_path.name}: {error_message or 'Unknown error'}"
-            self.layout_loaded_changed.emit(False)  # noqa: FBT003
-            logger.error("Failed to load layout from %s. Error: %s", file_path_str, error_message)
-            self.is_busy = False  # Also sets can_run_simulation via property setter
-        self.emit_can_run_simulation_changed()
-
-    def _start_layout_plot_generation(self) -> None:
-        """Initiate the background task for generating layout plots."""
-        if not self._current_layout:
-            logger.error("Cannot generate plots, no layout loaded.")
-            self.is_busy = False
-            self.initial_layout_plots_ready.emit(False)  # noqa: FBT003
-            self.emit_can_run_simulation_changed()
+    @pyqtSlot(str)
+    def _preview_prepared(self, error: str) -> None:
+        if error:
+            self._load_failed(f"Error generating layout plots: {error}")
             return
+        self._load_signals = None
+        self.welcome_vm.reset_loading_state()
+        self._set_status(f"Visualizations ready for {self.current_file_name}.")
+        self.settings_requested.emit()
 
-        logger.info("Starting layout plot generation task...")
-        self.status_message = f"Generating visualizations for {self.current_file_name}..."
-        # Also emit a progress/loading message for the welcome widget
-        self.status_message_changed.emit(f"Generating visualizations for {self.current_file_name}...")
+    def _load_failed(self, message: str) -> None:
+        self.go_to_welcome()
+        self.welcome_vm.report_error(message)
 
-        plot_task = GenerateLayoutPlotsTask(
-            self._layout_viz_service, self._current_layout, thread_pool=self._thread_pool
-        )  # Pass thread_pool
-        plot_task.signals.finished.connect(self._handle_generate_layout_plots_finished)
-        self._thread_pool.start(plot_task)
+    @pyqtSlot()
+    def go_to_welcome(self) -> None:
+        """Release the current layout and ignore work belonging to its session."""
+        self._discard_domain()
+        self._load_signals = None
+        self._layout = None
+        self.preview_vm.set_layout(None)
+        self.welcome_vm.reset_loading_state()
+        self._set_status(_READY_MESSAGE)
+        self.welcome_requested.emit()
 
-    @pyqtSlot(list, list, str)  # type: ignore[misc]
-    def _handle_generate_layout_plots_finished(
-        self,
-        distance_svgs: list[bytes | None],
-        presence_svgs: list[bytes | None],
-        error_message: str,
-    ) -> None:
-        """Handle the result of the background plot generation task.
+    def _discard_domain(self) -> None:
+        if self._domain is not None:
+            for connection in self._domain_connections:
+                QObject.disconnect(connection)
+            self._domain_connections.clear()
+            self._domain.dispose()
+            self._domain = None
 
-        Args:
-            distance_svgs: List of generated distance layout SVGs.
-            presence_svgs: List of generated presence layout SVGs.
-            error_message: An error message if generation failed, None if successful.
-        """
-        if error_message:
-            self.status_message = f"Error generating layout plots: {error_message}"
-            logger.error("Layout plot generation failed: %s", error_message)
-            self._distance_layout_figures = []
-            self._presence_layout_figures = []
-            self.initial_layout_plots_ready.emit(False)  # noqa: FBT003
-            self.is_busy = False
-        else:
-            self._distance_layout_figures = distance_svgs
-            self._presence_layout_figures = presence_svgs
-            # SVGs are ready, now convert to pixmaps
-            self.initial_layout_plots_ready.emit(True)  # noqa: FBT003
-            logger.info(
-                "Successfully generated %d distance and %d presence layout SVGs. Starting pixmap conversion.",
-                len(distance_svgs),
-                len(presence_svgs),
-            )
-            conversion_task = PixmapConversionTask(distance_svgs, presence_svgs)
-            conversion_task.signals.conversion_pair_finished.connect(self._handle_pixmap_conversion_finished)
-            self._thread_pool.start(conversion_task)
-        self.emit_can_run_simulation_changed()
+    @pyqtSlot()
+    def shutdown(self) -> None:
+        """Invalidate queued completions before Qt destroys the window."""
+        self._closed = True
+        self.preview_vm.set_layout(None)
+        self._load_signals = None
+        self._discard_domain()
 
-    @pyqtSlot(list, list)  # type: ignore[misc]
-    def _handle_pixmap_conversion_finished(
-        self, distance_pixmaps: list[QPixmap], presence_pixmaps: list[QPixmap]
-    ) -> None:
-        """Handle the result of the pixmap conversion task."""
-        logger.info("Pixmap conversion finished. Emitting layout_pixmaps_ready.")
-        self.layout_pixmaps_ready.emit(distance_pixmaps, presence_pixmaps)
-        self.status_message = f"Visualizations ready for {self.current_file_name}."
-        self.is_busy = False  # Final step of loading, so set busy to false.
-
-    @pyqtSlot()  # type: ignore[misc]
+    @pyqtSlot()
     def request_operational_domain_simulation(self) -> None:
-        """Prepares for an operational domain simulation."""
-        if self.is_busy:
-            logger.warning("Request for operational domain simulation ignored: Already busy.")
-            self.status_message = "Operation in progress, please wait."
+        """Create the result session and start it after the view has bound its signals."""
+        if not self.can_run_simulation or self._layout is None:
             return
-        if not self._current_layout:
-            logger.error("Cannot run simulation: Layout model is not loaded.")
-            self.status_message = "Error: No layout loaded."
-            return
-
-        logger.info("Preparing operational domain simulation...")
-        self.is_busy = True  # Mark as busy during preparation
-        self.status_message = "Preparing simulation parameters..."
-
+        self._discard_domain()
+        self.preview_vm.show_normal_layouts()
         settings = self.settings_vm.current_settings
-
-        theme_colors = get_theme_colors()
-
-        self._operational_domain_plot_options = OperationalDomainPlotOptions(
-            x_param=settings.operational_domain.x_sweep.dimension,
-            y_param=settings.operational_domain.y_sweep.dimension,
-            z_param=settings.operational_domain.z_sweep.dimension
-            if settings.operational_domain.z_sweep.dimension != "NONE"
-            else None,
-            x_log=settings.operational_domain.x_sweep.parameter_range.scale == "Logarithmic",
-            y_log=settings.operational_domain.y_sweep.parameter_range.scale == "Logarithmic",
-            z_log=settings.operational_domain.z_sweep.parameter_range.scale == "Logarithmic"
-            if settings.operational_domain.z_sweep.dimension != "NONE"
-            else False,
-            x_range=(
-                settings.operational_domain.x_sweep.parameter_range.min_val,
-                settings.operational_domain.x_sweep.parameter_range.max_val,
-            ),
-            y_range=(
-                settings.operational_domain.y_sweep.parameter_range.min_val,
-                settings.operational_domain.y_sweep.parameter_range.max_val,
-            ),
-            z_range=(
-                settings.operational_domain.z_sweep.parameter_range.min_val,
-                settings.operational_domain.z_sweep.parameter_range.max_val,
-            )
-            if settings.operational_domain.z_sweep.dimension != "NONE"
-            else None,
-            background_color=theme_colors["background_primary"].name(),
-            axes_color=theme_colors["text_primary"].name(),
-            label_color=theme_colors["text_primary"].name(),
-            title_color=theme_colors["text_primary"].name(),
+        sweep = settings.operational_domain
+        x, y, z = sweep.x_sweep, sweep.y_sweep, sweep.z_sweep
+        has_z = z.dimension != SweepDimension.NONE
+        options = OperationalDomainPlotOptions(
+            x_param=x.dimension,
+            y_param=y.dimension,
+            z_param=z.dimension if has_z else None,
+            x_log=x.parameter_range.scale == AxisScale.LOGARITHMIC,
+            y_log=y.parameter_range.scale == AxisScale.LOGARITHMIC,
+            z_log=has_z and z.parameter_range.scale == AxisScale.LOGARITHMIC,
+            x_range=(x.parameter_range.min_val, x.parameter_range.max_val),
+            y_range=(y.parameter_range.min_val, y.parameter_range.max_val),
+            z_range=(z.parameter_range.min_val, z.parameter_range.max_val) if has_z else None,
         )
 
-        op_domain_vm = OperationalDomainViewModel(
-            self._current_layout, settings, self._operational_domain_plot_options, thread_pool=self._thread_pool
-        )
-        # Connect to new signals from OperationalDomainViewModel
-        op_domain_vm.single_point_layout_svgs_ready.connect(self._handle_cds_svgs)
-        op_domain_vm.layout_visualization_reset_requested.connect(self._handle_layout_visualization_reset_requested)
+        domain = self._create_operational_domain_viewmodel(self._layout, settings, options)
+        self._domain = domain
+        self._domain_connections = [
+            domain.simulation_started.connect(self._simulation_started),
+            domain.simulation_finished.connect(self._simulation_finished),
+            domain.status_progress_requested.connect(self._show_progress),
+            domain.status_message_requested.connect(self._show_message),
+            domain.status_clear_requested.connect(self._clear_progress),
+            domain.error_occurred.connect(self._simulation_error),
+            domain.single_point_layout_svgs_ready.connect(self.preview_vm.show_charge_layouts),
+            domain.layout_visualization_reset_requested.connect(self.preview_vm.show_normal_layouts),
+            domain.settings_navigation_requested.connect(self._return_to_settings),
+        ]
+        self.operational_domain_vm_ready.emit(domain)
+        domain.run_operational_domain()
 
-        self.operational_domain_vm_ready.emit(op_domain_vm)
-        self.status_message = "Operational domain view ready."
-        self.is_busy = False
+    def _simulation_started(self) -> None:
+        self._set_status("Running simulation...", busy=True)
 
-    @pyqtSlot(list)  # type: ignore[misc]
-    def _handle_cds_svgs(self, svgs: list[bytes | None]) -> None:
-        """Handles SVGs received from a single point simulation for CDS display."""
-        logger.info("Received %d SVGs from single point simulation. Converting to pixmaps.", len(svgs))
-        self.is_busy = True
-        self.status_message = "Generating visualizations for selected point..."
+    def _simulation_finished(self) -> None:
+        self._set_status("Simulation finished.")
 
-        conversion_task = PixmapConversionTask(svgs)
-        conversion_task.signals.conversion_single_finished.connect(self._handle_cds_pixmaps_converted)
-        self._thread_pool.start(conversion_task)
+    def _show_message(self, message: str) -> None:
+        self._set_status(message, busy=self.is_busy)
 
-    @pyqtSlot(list)  # type: ignore[misc]
-    def _handle_cds_pixmaps_converted(self, pixmaps: list[QPixmap]) -> None:
-        """Handles converted pixmaps for CDS display."""
-        logger.info("Converted %d pixmaps for CDS display.", len(pixmaps))
-        self.cds_pixmaps_ready.emit(pixmaps)
-        self.status_message = "Visualizations for selected point are ready."
-        self.is_busy = False
+    def _show_progress(self, percentage: int, message: str) -> None:
+        self._set_status(message, busy=True, progress=percentage)
 
-    @pyqtSlot()  # type: ignore[misc]
-    def _handle_layout_visualization_reset_requested(self) -> None:
-        """Handles the request to reset the layout visualization to its normal state."""
-        logger.info("Layout visualization reset requested by OperationalDomainViewModel.")
-        self.reset_layout_display_requested.emit()
+    def _clear_progress(self, message: str) -> None:
+        self._set_status(message)
+
+    def _simulation_error(self, message: str) -> None:
+        self._return_to_settings()
+        self._set_status(message)
+
+    def _return_to_settings(self) -> None:
+        self._discard_domain()
+        self.preview_vm.show_normal_layouts()
+        self._set_status("Ready.")
+        self.settings_requested.emit()

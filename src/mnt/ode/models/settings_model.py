@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from pydantic import (
     BaseModel,
-    ConfigDict,
     Field,
     NonNegativeFloat,
     PositiveInt,
@@ -158,8 +157,6 @@ class SettingsToSymbols:
 class PhysicalSimulationSettingsModel(BaseModel):
     """Model for physical simulation parameters."""
 
-    model_config = ConfigDict(use_enum_values=True)
-
     engine: SimulationEngine = SimulationEngine.QUICKEXACT
     epsilon_r: float = Field(
         default=DEFAULT_EPSILON_R, ge=MIN_EPSILON_R, le=MAX_EPSILON_R, description="Dielectric constant [dimensionless]"
@@ -175,8 +172,6 @@ class PhysicalSimulationSettingsModel(BaseModel):
 class GateFunctionSettingsModel(BaseModel):
     """Model for gate function definition settings."""
 
-    model_config = ConfigDict(use_enum_values=True)
-
     boolean_function: BooleanFunction = BooleanFunction.AND
     input_signal_encoding: InputSignalEncoding = InputSignalEncoding.DISTANCE
 
@@ -184,10 +179,8 @@ class GateFunctionSettingsModel(BaseModel):
 class ParameterRangeModel(BaseModel):
     """Model for defining a parameter range for sweeping."""
 
-    model_config = ConfigDict(use_enum_values=True)
-
     min_val: float = Field(default=DEFAULT_RANGE_MIN)
-    max_val: float = Field(default=DEFAULT_RANGE_MAX)
+    max_val: float = Field(default=DEFAULT_RANGE_MAX, validate_default=True)
     step_size: NonNegativeFloat = Field(default=DEFAULT_RANGE_STEP)
     scale: AxisScale = Field(default=AxisScale.LINEAR)
 
@@ -240,10 +233,17 @@ class ParameterRangeModel(BaseModel):
 class SweepDimensionModel(BaseModel):
     """Model for settings of a single sweep dimension (X, Y, or Z)."""
 
-    model_config = ConfigDict(use_enum_values=True)
-
     dimension: SweepDimension
     parameter_range: ParameterRangeModel
+
+    @classmethod
+    def for_dimension(cls, dimension: SweepDimension) -> SweepDimensionModel:
+        """Build a sweep for a newly selected dimension.
+
+        Returns:
+            The dimension with its standard minimum, maximum and step.
+        """
+        return cls.model_validate({"dimension": dimension, "parameter_range": None})
 
     @field_validator("parameter_range", mode="before")
     @classmethod
@@ -281,11 +281,24 @@ class SweepDimensionModel(BaseModel):
 
         return v
 
+    @model_validator(mode="after")
+    def require_active_step(self) -> SweepDimensionModel:
+        """Check the resolution of this sweep.
+
+        Returns:
+            The validated sweep dimension.
+
+        Raises:
+            ValueError: If an active dimension has zero step size.
+        """
+        if self.dimension != SweepDimension.NONE and self.parameter_range.step_size == 0:
+            msg = "An active sweep requires a positive step size"
+            raise ValueError(msg)
+        return self
+
 
 class OperationalDomainSettingsModel(BaseModel):
     """Model for operational domain calculation settings."""
-
-    model_config = ConfigDict(use_enum_values=True)
 
     algorithm: OperationalDomainAlgorithm = OperationalDomainAlgorithm.GRID_SEARCH
     # Provide a base default; the validator below will adjust it based on the algorithm.
@@ -294,38 +307,30 @@ class OperationalDomainSettingsModel(BaseModel):
     )
     operational_condition: OperationalCondition = OperationalCondition.TOLERATE_KINKS
     x_sweep: SweepDimensionModel = Field(
-        default_factory=lambda: SweepDimensionModel(
-            dimension=SweepDimension.EPSILON_R,
-            parameter_range=ParameterRangeModel(
-                min_val=DEFAULT_RANGE_MIN,
-                max_val=DEFAULT_RANGE_MAX,
-                step_size=DEFAULT_RANGE_STEP,
-                scale=AxisScale.LINEAR,
-            ),
-        )
+        default_factory=lambda: SweepDimensionModel.for_dimension(SweepDimension.EPSILON_R)
     )
     y_sweep: SweepDimensionModel = Field(
-        default_factory=lambda: SweepDimensionModel(
-            dimension=SweepDimension.LAMBDA_TF,
-            parameter_range=ParameterRangeModel(
-                min_val=DEFAULT_RANGE_MIN,
-                max_val=DEFAULT_RANGE_MAX,
-                step_size=DEFAULT_RANGE_STEP,
-                scale=AxisScale.LINEAR,
-            ),
-        )
+        default_factory=lambda: SweepDimensionModel.for_dimension(SweepDimension.LAMBDA_TF)
     )
-    z_sweep: SweepDimensionModel = Field(
-        default_factory=lambda: SweepDimensionModel(
-            dimension=SweepDimension.NONE,
-            parameter_range=ParameterRangeModel(
-                min_val=NONE_RANGE_MIN,
-                max_val=NONE_RANGE_MAX,
-                step_size=NONE_RANGE_STEP,
-                scale=AxisScale.LINEAR,
-            ),
-        )
-    )
+    z_sweep: SweepDimensionModel = Field(default_factory=lambda: SweepDimensionModel.for_dimension(SweepDimension.NONE))
+
+    @property
+    def is_3d(self) -> bool:
+        """Whether the Z axis is active."""
+        return self.z_sweep.dimension != SweepDimension.NONE
+
+    @property
+    def swept_dimensions(self) -> set[SweepDimension]:
+        """Physical parameters varied by this sweep."""
+        return {self.x_sweep.dimension, self.y_sweep.dimension, self.z_sweep.dimension} - {SweepDimension.NONE}
+
+    def allows_log_scale(self, sweep: SweepDimensionModel) -> bool:
+        """Determine if the sweep can be displayed on a logarithmic axis.
+
+        Returns:
+            True for a positive range on an active axis of a 2D plot.
+        """
+        return not self.is_3d and sweep.dimension != SweepDimension.NONE and sweep.parameter_range.min_val > 0
 
     @model_validator(mode="after")
     def set_samples_and_check_compatibility(self) -> OperationalDomainSettingsModel:
@@ -335,33 +340,36 @@ class OperationalDomainSettingsModel(BaseModel):
             The validated OperationalDomainModel instance.
 
         Raises:
-            ValueError: If Contour Tracing is selected with a 3D sweep.
+            ValueError: If dimensions repeat or a requested axis or algorithm is incompatible.
         """
-        # Always set the default samples based on the algorithm. If the user provided a value during init,
-        # it will be overwritten here by the standard default for that algorithm.
-        # If they want a non-standard value, they must set it *after* initialization.
-        if self.algorithm == OperationalDomainAlgorithm.RANDOM_SAMPLING:
-            self.random_samples = DEFAULT_RANDOM_SAMPLES_RANDOM_SAMPLING
-        else:
-            self.random_samples = DEFAULT_RANDOM_SAMPLES_BASE  # Default for Grid Search, Flood Fill, Contour
-
-        # Ensure Contour Tracing is not used with 3D sweeps
         if (
-            self.z_sweep.dimension != SweepDimension.NONE
-            and self.algorithm == OperationalDomainAlgorithm.CONTOUR_TRACING
+            "random_samples" not in self.model_fields_set
+            and self.algorithm == OperationalDomainAlgorithm.RANDOM_SAMPLING
         ):
+            self.random_samples = DEFAULT_RANDOM_SAMPLES_RANDOM_SAMPLING
+
+        if SweepDimension.NONE in {self.x_sweep.dimension, self.y_sweep.dimension}:
+            msg = "X and Y must each have a sweep dimension"
+            raise ValueError(msg)
+        if len(self.swept_dimensions) != (3 if self.is_3d else 2):
+            msg = "Each active sweep dimension must be unique"
+            raise ValueError(msg)
+
+        if self.is_3d and self.algorithm == OperationalDomainAlgorithm.CONTOUR_TRACING:
             msg = "Contour Tracing algorithm is not compatible with 3D sweeps (Z dimension != NONE)"
             raise ValueError(msg)
 
+        if self.is_3d and any(
+            sweep.parameter_range.scale == AxisScale.LOGARITHMIC for sweep in (self.x_sweep, self.y_sweep, self.z_sweep)
+        ):
+            msg = "Logarithmic axes require a 2D sweep"
+            raise ValueError(msg)
         return self
 
 
 class ApplicationSettingsModel(BaseModel):
     """Top-level model aggregating all application settings."""
 
-    # Allow arbitrary types, enabling the use of pyfiction's untyped objects
-    model_config = ConfigDict(use_enum_values=True)
-
     physical_simulation: PhysicalSimulationSettingsModel = Field(default_factory=PhysicalSimulationSettingsModel)
     gate_function: GateFunctionSettingsModel = Field(default_factory=GateFunctionSettingsModel)
-    operational_domain: OperationalDomainSettingsModel = Field(default_factory=lambda: OperationalDomainSettingsModel())  # noqa: PLW0108
+    operational_domain: OperationalDomainSettingsModel = Field(default_factory=OperationalDomainSettingsModel)

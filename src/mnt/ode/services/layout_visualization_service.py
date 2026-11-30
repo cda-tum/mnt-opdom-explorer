@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import io
 import logging
-from collections.abc import Callable
+import threading
 from typing import TYPE_CHECKING
 
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from PyQt6.QtCore import QEventLoop, QObject, QRunnable, QThreadPool, pyqtSignal, pyqtSlot
 
 from mnt.pyfiction import (
     bdl_input_iterator_100,
@@ -39,97 +38,15 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from matplotlib.axes import Axes
-    from matplotlib.figure import Figure
 
 logger = logging.getLogger(__name__)
+
+# A replacement layout may start while its predecessor is still rendering.
+_render_lock = threading.Lock()
 
 
 class LayoutVisualizationError(Exception):
     """Custom exception for errors during layout visualization."""
-
-
-# Type alias for the specific function signature _create_single_svg expects
-_CreateSingleSvgFuncType = Callable[
-    [
-        SiDBLayoutType,  # layout_to_plot
-        SiDBLayoutType,  # original_layout
-        LayoutVisualizationOptions,  # opts
-        ChargeLayoutVisualizationConfiguration,  # plot_config
-        offset_coordinate,  # bb_min
-        offset_coordinate,  # bb_max
-    ],
-    bytes | None,
-]
-
-# Type alias for the tuple of arguments that _create_single_svg (and thus func) receives
-_CreateSingleSvgArgsTupleType = tuple[
-    SiDBLayoutType,
-    SiDBLayoutType,
-    LayoutVisualizationOptions,
-    ChargeLayoutVisualizationConfiguration,
-    offset_coordinate,
-    offset_coordinate,
-]
-
-
-class _SvgWorkerSignals(QObject):  # type: ignore[misc]
-    """Signals for SvgWorker."""
-
-    finished = pyqtSignal(int, bytes)  # index, svg_bytes
-    error = pyqtSignal(int)  # index
-
-
-class _SvgWorker(QRunnable):  # type: ignore[misc]
-    """Worker thread for generating a single SVG."""
-
-    def __init__(
-        self,
-        index: int,
-        func: _CreateSingleSvgFuncType,
-        layout_to_plot_arg: SiDBLayoutType,
-        original_layout_arg: SiDBLayoutType,
-        opts_arg: LayoutVisualizationOptions,
-        plot_config_arg: ChargeLayoutVisualizationConfiguration,
-        bb_min_arg: offset_coordinate,
-        bb_max_arg: offset_coordinate,
-    ) -> None:
-        """Initialize the worker with the function and arguments.
-
-        Args:
-            index: The input index.
-            func: The function to execute.
-            layout_to_plot_arg: The layout to plot.
-            original_layout_arg: The original layout.
-            opts_arg: Visualization options.
-            plot_config_arg: Plot configuration.
-            bb_min_arg: Minimum bounding box coordinate.
-            bb_max_arg: Maximum bounding box coordinate.
-        """
-        super().__init__()
-        self.index: int = index
-        self.func: _CreateSingleSvgFuncType = func
-        self.args: _CreateSingleSvgArgsTupleType = (
-            layout_to_plot_arg,
-            original_layout_arg,
-            opts_arg,
-            plot_config_arg,
-            bb_min_arg,
-            bb_max_arg,
-        )
-        self.signals = _SvgWorkerSignals()
-
-    @pyqtSlot()  # type: ignore[misc]
-    def run(self) -> None:
-        """Execute the SVG generation task."""
-        try:
-            svg_bytes = self.func(*self.args)
-            if svg_bytes is not None:
-                self.signals.finished.emit(self.index, svg_bytes)
-            else:
-                self.signals.error.emit(self.index)
-        except Exception:
-            logger.exception("Unhandled exception in _SvgWorker for index %d", self.index)
-            self.signals.error.emit(self.index)
 
 
 class LayoutVisualizationService:
@@ -140,7 +57,7 @@ class LayoutVisualizationService:
         layout: LayoutModel,
         bdl_encoding: InputSignalEncoding,
         options: LayoutVisualizationOptions | None = None,
-        thread_pool: QThreadPool | None = None,
+        thread_pool: object | None = None,
     ) -> list[bytes | None]:
         """Generates SVGs for each possible BDL input combination.
 
@@ -151,155 +68,86 @@ class LayoutVisualizationService:
             layout: The original SiDB layout object (without perturbers).
             bdl_encoding: The input signal encoding method to use for the iterator.
             options: Configuration options for the plot's appearance. Uses defaults if None.
-            thread_pool: Optional QThreadPool for parallel execution. Runs sequentially if None.
+            thread_pool: Retained for API compatibility with Qt callers. The service
+                         runs in the calling worker and does not depend on Qt.
 
         Returns:
             A list of SVG byte objects, one for each input pattern.
             Contains None for any pattern where SVG generation failed.
 
-        Raises:
-            LayoutVisualizationError: If the BDL iterator cannot be created or the layout type is unsupported.
         """
-        if layout.sidb_layout is None:
+        del thread_pool  # Compatibility with callers of the original batch API.
+        _, patterns = LayoutVisualizationService._render_inputs(layout, bdl_encoding, options, index=None)
+        return patterns
+
+    @staticmethod
+    def create_layout_preview(
+        layout: LayoutModel, encoding: InputSignalEncoding, index: int
+    ) -> tuple[int, bytes | None]:
+        """Render one input combination without constructing the other input layouts.
+
+        Returns:
+            The number of input combinations and the selected preview (None if rendering failed).
+        """
+        count, patterns = LayoutVisualizationService._render_inputs(layout, encoding, None, index)
+        return count, patterns[0]
+
+    @staticmethod
+    def _render_inputs(
+        layout: LayoutModel,
+        encoding: InputSignalEncoding,
+        options: LayoutVisualizationOptions | None,
+        index: int | None,
+    ) -> tuple[int, list[bytes | None]]:
+        original = layout.sidb_layout
+        if original is None:
             msg = "SiDB layout cannot be None."
             raise LayoutVisualizationError(msg)
-
+        params = bdl_input_iterator_params()
+        params.input_bdl_config = (
+            input_bdl_configuration.PERTURBER_DISTANCE_ENCODED
+            if encoding == InputSignalEncoding.DISTANCE
+            else input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
+        )
         opts = options or LayoutVisualizationOptions()
-
-        # Configure BDL Iterator
-        bdl_params = bdl_input_iterator_params()
-        if bdl_encoding == InputSignalEncoding.DISTANCE:
-            bdl_params.input_bdl_config = input_bdl_configuration.PERTURBER_DISTANCE_ENCODED
-        else:
-            bdl_params.input_bdl_config = input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
-
         try:
-            # Create an initial BDL iterator to determine properties like the number of input pairs.
-            # This iterator instance is primarily for setup; new iterators are created per pattern.
-            bdl_iterator: bdl_input_iterator_100 | bdl_input_iterator_111
-            if isinstance(layout.sidb_layout, sidb_100_lattice):
-                bdl_iterator = bdl_input_iterator_100(layout.sidb_layout, bdl_params)
-            elif isinstance(layout.sidb_layout, sidb_111_lattice):
-                bdl_iterator = bdl_input_iterator_111(layout.sidb_layout, bdl_params)
+            if isinstance(original, sidb_100_lattice):
+                iterator = bdl_input_iterator_100(original, params)
+            elif isinstance(original, sidb_111_lattice):
+                iterator = bdl_input_iterator_111(original, params)
             else:
                 msg = "Unsupported layout type for BDL iterator."
                 raise LayoutVisualizationError(msg)  # noqa: TRY301
-
-            actual_num_input_pairs = bdl_iterator.num_input_pairs()
-            num_input_patterns = 2**actual_num_input_pairs
-            logger.info("Generating %d layout SVGs for %d input pairs.", num_input_patterns, actual_num_input_pairs)
-            svgs: list[bytes | None] = [None] * num_input_patterns  # Pre-allocate
-
-            # Compute bounding box of the original layout
-            bb_min, bb_max = layout.sidb_layout.bounding_box_2d()
-
-            # Pre-calculate all layout states and corresponding info
-            layouts_to_process_info = []
-
-            for i in range(num_input_patterns):
-                iter_for_pattern: bdl_input_iterator_100 | bdl_input_iterator_111
-                if isinstance(layout.sidb_layout, sidb_100_lattice):
-                    iter_for_pattern = bdl_input_iterator_100(layout.sidb_layout, bdl_params)
-                else:  # isinstance(layout.sidb_layout, sidb_111_lattice)
-                    iter_for_pattern = bdl_input_iterator_111(layout.sidb_layout, bdl_params)
-
-                layout_to_plot = iter_for_pattern[i].get_layout()
-
-                bin_value_str = f"{i:0{actual_num_input_pairs}b}"
-                layouts_to_process_info.append({
-                    "index": i,
-                    "layout_to_plot": layout_to_plot,
-                    "bin_value_str": bin_value_str,
-                })
-
-            # Parallel execution using thread_pool or sequential fallback
-            if thread_pool is None:
-                logger.warning("No thread pool provided for create_layout_svgs, running sequentially.")
-                for task_info in layouts_to_process_info:
-                    index = task_info["index"]
-                    layout_to_plot = task_info["layout_to_plot"]
-                    bin_value_str = task_info["bin_value_str"]
-                    plot_config = ChargeLayoutVisualizationConfiguration(binary_input_string=bin_value_str)
-
-                    svg_bytes = LayoutVisualizationService._create_single_svg(
-                        layout_to_plot=layout_to_plot,
-                        original_layout=layout.sidb_layout,
-                        opts=opts,
-                        plot_config=plot_config,
-                        bb_min=bb_min,
-                        bb_max=bb_max,
-                    )
-                    svgs[index] = svg_bytes
-                return svgs
-
-            # Parallel execution using thread_pool
-            completed_tasks_count = 0
-            event_loop = QEventLoop()
-
-            def on_worker_finished(index: int, svg_data: bytes) -> None:
-                """Callback for when a worker finishes successfully.
-
-                Args:
-                    index: The input pattern index for which the SVG was generated.
-                    svg_data: The generated SVG data.
-                """
-                nonlocal completed_tasks_count
-                svgs[index] = svg_data
-                completed_tasks_count += 1
-                if completed_tasks_count == num_input_patterns:
-                    event_loop.quit()
-
-            def on_worker_error(index: int) -> None:
-                """Callback for when a worker encounters an error.
-
-                Args:
-                    index: The input pattern index for which the SVG generation failed.
-                """
-                nonlocal completed_tasks_count
-                svgs[index] = None
-                completed_tasks_count += 1
-                if completed_tasks_count == num_input_patterns:
-                    event_loop.quit()
-
-            for task_info in layouts_to_process_info:
-                index = task_info["index"]
-                layout_to_plot = task_info["layout_to_plot"]
-                bin_value_str = task_info["bin_value_str"]
-
-                plot_config = ChargeLayoutVisualizationConfiguration(binary_input_string=bin_value_str)
-
-                worker = _SvgWorker(
-                    index,
-                    LayoutVisualizationService._create_single_svg,
-                    layout_to_plot,
-                    layout.sidb_layout,
-                    opts,
-                    plot_config,
-                    bb_min,
-                    bb_max,
+            pairs = iterator.num_input_pairs()
+            count = 1 << pairs
+            if index is not None and not 0 <= index < count:
+                msg = f"Input index {index} is outside the {count} available patterns."
+                raise LayoutVisualizationError(msg)  # noqa: TRY301
+            bb_min, bb_max = original.bounding_box_2d()
+            patterns = []
+            for selected in range(count) if index is None else (index,):
+                config = ChargeLayoutVisualizationConfiguration(
+                    binary_input_string=f"{selected:0{pairs}b}" if pairs else None
                 )
-                worker.signals.finished.connect(on_worker_finished)
-                worker.signals.error.connect(on_worker_error)
-                thread_pool.start(worker)
-
-            if num_input_patterns > 0:
-                event_loop.exec()
-
-        except Exception as e:
-            logger.exception("Error occurred during layout SVG generation for inputs.")
-            msg = f"Failed to generate all layout SVGs: {e}"
-            raise LayoutVisualizationError(msg) from e
-
-        return svgs
+                with _render_lock:
+                    svg = LayoutVisualizationService._create_single_svg(
+                        iterator[selected].get_layout(), original, opts, config, bb_min, bb_max
+                    )
+                patterns.append(svg)
+        except Exception as exc:
+            msg = f"Failed to generate layout preview: {exc}"
+            raise LayoutVisualizationError(msg) from exc
+        else:
+            return count, patterns
 
     @staticmethod
     def create_charge_distribution_svgs(
         original_layout: SiDBLayoutType,
-        charge_layouts: Sequence[SiDBChargeLayoutType],
+        charge_layouts: Sequence[SiDBChargeLayoutType | None],
         operational_statuses: Sequence[operational_status | None] | None = None,
         kink_statuses: Sequence[operational_status | None] | None = None,
         options: LayoutVisualizationOptions | None = None,
-        thread_pool: QThreadPool | None = None,
+        thread_pool: object | None = None,
     ) -> list[bytes | None]:
         """Generates SVGs for a sequence of provided charge distribution layouts.
 
@@ -311,7 +159,8 @@ class LayoutVisualizationService:
             kink_statuses: Optional sequence of kink-induced statuses corresponding
                            to each charge layout. Length must match charge_layouts.
             options: Configuration options for the plot's appearance. Uses defaults if None.
-            thread_pool: Optional QThreadPool for parallel execution. Runs sequentially if None.
+            thread_pool: Retained for API compatibility with Qt callers. The service
+                         runs in the calling worker and does not depend on Qt.
 
         Returns:
             A list of SVG byte objects, one for each charge layout.
@@ -320,6 +169,7 @@ class LayoutVisualizationService:
         Raises:
             LayoutVisualizationError: If input list lengths do not match or layout is None.
         """
+        del thread_pool  # Compatibility with callers of the original batch API.
         if original_layout is None:
             msg = "Original layout cannot be None."
             raise LayoutVisualizationError(msg)
@@ -335,8 +185,6 @@ class LayoutVisualizationService:
             raise LayoutVisualizationError(msg)
 
         opts = options or LayoutVisualizationOptions()
-        svgs: list[bytes | None] = [None] * n  # Pre-allocate
-
         num_input_pairs = 0
         try:
             temp_bdl_params = bdl_input_iterator_params()
@@ -350,17 +198,16 @@ class LayoutVisualizationService:
                 # Handle case where original_layout might be None or invalid type
                 msg = "Unsupported layout type for determining input pairs."
                 raise LayoutVisualizationError(msg)  # noqa: TRY301
-        except Exception:  # noqa: BLE001
-            logger.warning("Could not determine number of input pairs from original layout for labeling.")
+        except Exception:
+            logger.exception("Could not determine number of input pairs from original layout for labeling.")
 
         # Compute bounding box of the original layout
         bb_min, bb_max = original_layout.bounding_box_2d()
 
-        tasks_to_submit_info = []
+        svgs: list[bytes | None] = [None] * n
         for i, charge_lyt_item in enumerate(charge_layouts):
             if charge_lyt_item is None:
                 logger.warning("Skipping SVG for input index %d because charge layout is None.", i)
-                # svgs[i] is already None due to pre-allocation
                 continue
 
             op_stat = operational_statuses[i] if operational_statuses else None
@@ -373,78 +220,10 @@ class LayoutVisualizationService:
                 kink_induced_operational_status=kink_stat,
                 binary_input_string=bin_val_str,
             )
-            tasks_to_submit_info.append({"index": i, "plot_config": plot_config, "charge_layout_item": charge_lyt_item})
-
-        if not tasks_to_submit_info:  # All charge_layouts were None or charge_layouts was empty
-            return svgs
-
-        if thread_pool is None:  # Fallback to sequential
-            logger.warning("No thread pool provided for create_charge_distribution_svgs, running sequentially.")
-            for task_info in tasks_to_submit_info:
-                index = task_info["index"]
-                plot_config = task_info["plot_config"]
-
-                svg_bytes = LayoutVisualizationService._create_single_svg(
-                    layout_to_plot=original_layout,
-                    original_layout=original_layout,
-                    opts=opts,
-                    plot_config=plot_config,
-                    bb_min=bb_min,
-                    bb_max=bb_max,
+            with _render_lock:
+                svgs[i] = LayoutVisualizationService._create_single_svg(
+                    original_layout, original_layout, opts, plot_config, bb_min, bb_max
                 )
-                svgs[index] = svg_bytes
-            return svgs
-
-        # Parallel execution using thread_pool
-        completed_tasks_count = 0
-        event_loop = QEventLoop()
-        num_tasks_to_process = len(tasks_to_submit_info)
-
-        def on_worker_finished(index: int, svg_data: bytes) -> None:
-            """Callback for when a worker finishes successfully.
-
-            Args:
-                index: The input pattern index for which the SVG was generated.
-                svg_data: The generated SVG data.
-            """
-            nonlocal completed_tasks_count
-            svgs[index] = svg_data
-            completed_tasks_count += 1
-            if completed_tasks_count == num_tasks_to_process:
-                event_loop.quit()
-
-        def on_worker_error(index: int) -> None:
-            """Callback for when a worker encounters an error.
-
-            Args:
-                index: The input pattern index for which the SVG generation failed.
-            """
-            nonlocal completed_tasks_count
-            svgs[index] = None
-            completed_tasks_count += 1
-            if completed_tasks_count == num_tasks_to_process:
-                event_loop.quit()
-
-        for task_info in tasks_to_submit_info:
-            index = task_info["index"]
-            plot_config = task_info["plot_config"]
-
-            worker = _SvgWorker(
-                index,
-                LayoutVisualizationService._create_single_svg,
-                original_layout,
-                original_layout,
-                opts,
-                plot_config,
-                bb_min,
-                bb_max,
-            )
-            worker.signals.finished.connect(on_worker_finished)
-            worker.signals.error.connect(on_worker_error)
-            thread_pool.start(worker)
-
-        if num_tasks_to_process > 0:
-            event_loop.exec()
 
         return svgs
 
@@ -476,9 +255,9 @@ class LayoutVisualizationService:
             logger.error("Cannot create SVG: layout_to_plot or original_layout is None.")
             return None
 
-        fig: Figure | None = None
         try:
-            fig, ax = plt.subplots(figsize=(opts.figsize_width, opts.figsize_height), dpi=opts.figure_dpi)
+            fig = Figure(figsize=(opts.figsize_width, opts.figsize_height), dpi=opts.figure_dpi)
+            ax = fig.subplots()
             fig.patch.set_facecolor(opts.background_color)  # type: ignore[attr-defined]
             ax.set_facecolor(opts.background_color)
             ax.axis("off")
@@ -518,11 +297,8 @@ class LayoutVisualizationService:
             buf = io.BytesIO()
             fig.savefig(buf, format="svg", bbox_inches="tight", pad_inches=0.4)
             svg_bytes = buf.getvalue()
-            plt.close(fig)
         except Exception:
             logger.exception("Error occurred during single layout SVG creation.")
-            if fig:
-                plt.close(fig)
             return None
         else:
             return svg_bytes
@@ -715,11 +491,10 @@ class LayoutVisualizationService:
                     symbol_size = 30
 
                     if kink_status == operational_status.NON_OPERATIONAL:
-                        if op_status == operational_status.OPERATIONAL:
-                            symbol = "⚡"
-                            symbol_color = opts.kink_color
-                            symbol_size = 40
-                            color = opts.operational_color
+                        symbol = "⚡"
+                        symbol_color = opts.kink_color
+                        symbol_size = 40
+                        color = opts.kink_color
                     elif op_status == operational_status.OPERATIONAL:
                         color = opts.operational_color
                         symbol = "\u2713"

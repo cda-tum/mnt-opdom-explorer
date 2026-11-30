@@ -3,14 +3,28 @@
 from __future__ import annotations
 
 import logging
+from email.utils import getaddresses
 from importlib.metadata import metadata
-
-from mnt.ode._version import __version__
+from typing import TypedDict
 
 logger = logging.getLogger(__name__)
 
 
-def get_package_metadata() -> dict[str, str | list[dict[str, str]]]:
+class PackageMetadata(TypedDict):
+    """Application details used by startup and the About dialog."""
+
+    name: str
+    version: str
+    description: str
+    authors: list[dict[str, str]]
+    repository: str
+    homepage: str
+    issues: str
+    license: str
+    license_url: str
+
+
+def get_package_metadata() -> PackageMetadata:
     """Retrieves package metadata from the installed package.
 
     Returns:
@@ -27,20 +41,11 @@ def get_package_metadata() -> dict[str, str | list[dict[str, str]]]:
     """
     meta = metadata("mnt-ode")
 
-    # Parse authors from metadata
-    # Format can be: "Name1 <email1@example.com>, Name2 <email2@example.com>"
-    authors = []
-    author_emails = meta.get_all("Author-Email") or []
-    for author_email_field in author_emails:
-        # Split by ">, " to separate multiple authors (preserving email addresses)
-        author_entries = author_email_field.split(">")
-        for entry in author_entries:
-            cleaned_entry = entry.strip().lstrip(",").strip()
-            if "<" in cleaned_entry:
-                name_part = cleaned_entry.split("<")[0].strip()
-                email_part = cleaned_entry.split("<")[1].strip()
-                if name_part and email_part:
-                    authors.append({"name": name_part, "email": email_part})
+    authors = [
+        {"name": name, "email": email}
+        for name, email in getaddresses(meta.get_all("Author-Email") or [])
+        if name and email
+    ]
 
     # Get project URLs
     repository = ""
@@ -64,7 +69,7 @@ def get_package_metadata() -> dict[str, str | list[dict[str, str]]]:
 
     return {
         "name": meta.get("Name", "mnt-ode"),
-        "version": __version__,
+        "version": meta["Version"],
         "description": meta.get("Summary", "Explore Operational Domains of SiDB logic gates"),
         "authors": authors,
         "repository": repository,

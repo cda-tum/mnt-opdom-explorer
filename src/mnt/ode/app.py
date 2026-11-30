@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtWidgets import QApplication
 
-from mnt.ode.container import get_service_container
+from mnt.ode.container import ServiceContainer
 from mnt.ode.utils import (
     IconLoader,
     get_app_display_name,
@@ -65,7 +65,7 @@ def set_platform_specifics(app: QApplication, icon_loader: IconLoader, logger: l
         try:
             import ctypes  # noqa: PLC0415
 
-            app_id = "cda-tum.mnt-opdom-explorer.1.0"
+            app_id = "cda-tum.mnt-ode.1.0"
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
             logger.info("Windows AppUserModelID set.")
         except ImportError:
@@ -103,38 +103,20 @@ def run_app() -> int:
     app.setOrganizationName(get_organization_name())
     app.setOrganizationDomain(get_organization_domain())
 
-    # --- Dependency Injection via Service Container ---
-    logger.debug("Initializing service container...")
-    container = get_service_container()
-
-    # Get IconLoader from container
-    icon_loader = container.icon_loader
-
-    # Set platform specifics, including the icon
-    app_icon = set_platform_specifics(app, icon_loader, logger)
-
-    # --- ViewModel Instantiation via Container ---
-    logger.debug("Creating MainWindowViewModel with injected dependencies...")
+    container = ServiceContainer()
+    app_icon = set_platform_specifics(app, container.icon_loader, logger)
     main_view_model = container.create_main_window_viewmodel()
-    logger.debug("MainWindowViewModel created with dependencies injected.")
-
-    logger.debug("Creating WelcomeViewModel...")
-    welcome_view_model = container.create_welcome_viewmodel()
-    logger.debug("WelcomeViewModel created.")
-
-    # --- View Instantiation ---
-    logger.debug("Instantiating MainWindow...")
-    main_window = MainWindow(view_model=main_view_model, welcome_viewmodel=welcome_view_model)
+    app.aboutToQuit.connect(main_view_model.shutdown)
+    main_window = MainWindow(view_model=main_view_model)
     if app_icon:
         main_window.setWindowIcon(app_icon)
     main_window.show()
-    logger.info("MainWindow shown.")
 
-    # --- Start Event Loop ---
-    logger.info("Starting Qt event loop...")
-    exit_code = int(app.exec())
-    logger.info("Application finished with exit code %d.", exit_code)
-    return exit_code
+    try:
+        return int(app.exec())
+    finally:
+        container.thread_pool.clear()
+        container.thread_pool.waitForDone()
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from __future__ import annotations
 from PyQt6.QtWidgets import QMessageBox, QWidget
 
 
-class ErrorDialog(QMessageBox):  # type: ignore[misc]
+class ErrorDialog(QMessageBox):
     """Simple dialog to show error messages."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
