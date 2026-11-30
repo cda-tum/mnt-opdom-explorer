@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import logging
 from email.utils import getaddresses
 from importlib.metadata import metadata
 from typing import TypedDict
-
-logger = logging.getLogger(__name__)
 
 
 class PackageMetadata(TypedDict):

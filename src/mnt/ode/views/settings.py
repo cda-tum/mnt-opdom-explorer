@@ -10,6 +10,7 @@ from PyQt6.QtGui import QStandardItemModel
 from PyQt6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -402,8 +403,7 @@ class Settings(QWidget):
 
         row.addStretch(1)
 
-        range_selector = RangeSelectorWidget()
-        log_checkbox = range_selector.log_scale_checkbox
+        log_checkbox = QCheckBox("Log Scale", container)
         row.addWidget(log_checkbox, SWEEP_DIM_LOG_CHECKBOX_STRETCH)
 
         log_info = InfoTagWidget(
@@ -412,6 +412,7 @@ class Settings(QWidget):
         row.addWidget(log_info, INFO_TAG_STRETCH)
 
         layout.addLayout(row)
+        range_selector = RangeSelectorWidget(log_scale_checkbox=log_checkbox)
         layout.addWidget(range_selector)
 
         return container, param_combo, range_selector

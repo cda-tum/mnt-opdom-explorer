@@ -104,12 +104,10 @@ def run_app() -> int:
     app.setOrganizationDomain(get_organization_domain())
 
     container = ServiceContainer()
-    app_icon = set_platform_specifics(app, container.icon_loader, logger)
+    set_platform_specifics(app, container.icon_loader, logger)
     main_view_model = container.create_main_window_viewmodel()
     app.aboutToQuit.connect(main_view_model.shutdown)
     main_window = MainWindow(view_model=main_view_model)
-    if app_icon:
-        main_window.setWindowIcon(app_icon)
     main_window.show()
 
     try:

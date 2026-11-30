@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 from pydantic import ValidationError
 
@@ -14,10 +12,6 @@ from mnt.ode.models import (
     SweepDimension,
 )
 from mnt.pyfiction import charge_distribution_surface_100, operational_status
-
-if TYPE_CHECKING:
-    from mnt.ode.models import SiDBLayoutType
-
 
 # --- Tests for LayoutVisualizationOptions ---
 
@@ -89,7 +83,7 @@ def test_plot_status_info_defaults() -> None:
     assert status.parameter_point is None
 
 
-def test_plot_status_info_valid(charge_layout: SiDBLayoutType) -> None:
+def test_plot_status_info_valid(charge_layout: charge_distribution_surface_100) -> None:
     """Test valid instantiation of PlotStatusInfo."""
     status = ChargeLayoutVisualizationConfiguration(
         charge_layout=charge_layout,

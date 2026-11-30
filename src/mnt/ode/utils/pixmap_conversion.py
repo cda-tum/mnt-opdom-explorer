@@ -70,6 +70,8 @@ def svg_to_pixmap(svg_bytes: bytes, width: int = 800, height: int = 800) -> QPix
     image = QImage(QSize(width, height), QImage.Format.Format_ARGB32)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
-    renderer.render(painter)
-    painter.end()
+    try:
+        renderer.render(painter)
+    finally:
+        painter.end()
     return QPixmap.fromImage(image)

@@ -192,7 +192,7 @@ class OperationalDomainPlottingService:
         title_color = plot_options.title_color
 
         fig = Figure(dpi=plot_options.figure_dpi, facecolor=bg_color)
-        is_3d = bool(plot_options.z_param)
+        is_3d = z_op is not None
 
         ax: Axes
         if is_3d:

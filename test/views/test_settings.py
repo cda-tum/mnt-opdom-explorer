@@ -19,6 +19,7 @@ from mnt.ode.models import (
 )
 from mnt.ode.viewmodels.settings import SettingsViewModel
 from mnt.ode.views.settings import Settings
+from mnt.ode.views.widgets import RangeSelectorWidget
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
@@ -89,6 +90,26 @@ def test_switch_to_3d_publishes_one_compatible_configuration(panel: Settings) ->
     panel._z_param_combo.setCurrentIndex(panel._z_param_combo.findData(SweepDimension.NONE.value))
     assert panel.mu_minus_spinbox.isEnabled()
     assert panel._x_range_selector_widget.log_scale_checkbox.isEnabled()
+
+
+def test_sweep_header_owns_log_scale_without_an_empty_range_row(panel: Settings) -> None:
+    """The axis header hosts log scale while the selector only lays out the numeric controls."""
+    selector = panel._x_range_selector_widget
+    assert selector.log_scale_checkbox.parentWidget() is panel.x_sweep_widget_container
+    layout = selector.layout()
+    assert layout is not None
+    assert layout.count() == 1
+
+
+def test_standalone_range_selector_controls_its_own_log_scale(qtbot: QtBot) -> None:
+    """Standalone selectors display and publish changes from their local checkbox."""
+    selector = RangeSelectorWidget()
+    qtbot.addWidget(selector)
+    assert selector.log_scale_checkbox.parentWidget() is selector
+    with qtbot.waitSignal(selector.log_scale_toggled) as toggled:
+        selector.log_scale_checkbox.click()
+    assert toggled.args == [True]
+    assert selector.is_log_scale_checked()
 
 
 def test_range_and_dimension_controls_match_valid_settings(panel: Settings) -> None:

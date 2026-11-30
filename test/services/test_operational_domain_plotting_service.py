@@ -78,6 +78,16 @@ def test_3d_csv() -> None:
     assert ax.zaxis.get_scale() == "log"
 
 
+def test_header_only_csv_retains_3d_axes() -> None:
+    """A native domain without samples still uses the selected projection."""
+    figure = OperationalDomainPlottingService.plot_csv(
+        b"epsilon_r,lambda_tf,mu_minus,operational status\n",
+        OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS),
+    )
+    assert figure.axes[0].name == "3d"
+    assert len(figure.axes[0].collections) == 1
+
+
 def test_missing_domain_returns_no_figure() -> None:
     """A missing domain has no plot."""
     result = OperationalDomainResultModel.model_construct(op_domain=None)

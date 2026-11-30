@@ -5,10 +5,7 @@ from __future__ import annotations
 from PyQt6.QtCore import pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QStatusBar, QWidget
 
-from ..theme import (
-    BUTTON_BG_COLOR,
-    get_theme_colors,
-)
+from ..theme import PROGRESS_BAR_CHUNK_COLOR, get_theme_colors
 
 
 class StatusBarWidget(QStatusBar):
@@ -58,7 +55,6 @@ class StatusBarWidget(QStatusBar):
         border_color = theme_colors["border_primary"].name()
         text_color = theme_colors["text_primary"].name()
         progress_bar_bg_color = theme_colors["background_tertiary"].name()
-        accent_blue = BUTTON_BG_COLOR.name()
 
         self.setStyleSheet(f"""
             QStatusBar {{
@@ -76,7 +72,7 @@ class StatusBarWidget(QStatusBar):
                 text-align: center;
             }}
             QProgressBar::chunk {{
-                background-color: {accent_blue};
+                background-color: {PROGRESS_BAR_CHUNK_COLOR.name()};
                 border-radius: 4px;
             }}
         """)

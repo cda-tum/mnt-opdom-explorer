@@ -108,7 +108,7 @@ repos:
       - id: check-github-workflows
       - id: check-readthedocs
 
-    # Check the pyproject.toml file
+  # Check the pyproject.toml file
   - repo: https://github.com/henryiii/validate-pyproject-schema-store
     rev: 2025.01.10
     hooks:
