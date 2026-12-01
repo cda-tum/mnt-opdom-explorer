@@ -41,34 +41,21 @@ def tests(session: nox.Session) -> None:
     session.run("pytest", *session.posargs, env={"QT_QPA_PLATFORM": "offscreen"})
 
 
-@nox.session(reuse_venv=True, python=["3.13t", "3.14t", "3.15t"])
-def freethreaded(session: nox.Session) -> None:
-    """Check packaging on free-threaded Python, then test the GUI if native wheels exist."""
-    session.install("--no-deps", "--reinstall-package", "mnt-ode", ".", "packaging>=26.2")
-    missing = session.run("python", "scripts/check_free_threaded_wheel.py", silent=True)
-    if missing:
-        session.warn(f"Full GUI tests need compatible wheels for {', '.join(missing.splitlines())}")
-        return
-    tests(session)
+@nox.session(python="3.15")
+def wheel(session: nox.Session) -> None:
+    """Run the startup test against the wheel downloaded to dist/."""
+    wheels = list(Path("dist").glob("*.whl"))
+    if len(wheels) != 1:
+        session.error("Expected one release wheel in dist/")
+
+    session.install(str(wheels[0]), "--group", "test")
+    session.run("pytest", "test/test_startup.py", *session.posargs, env={"QT_QPA_PLATFORM": "offscreen"})
 
 
-@nox.session(reuse_venv=True, python="3.11")
+@nox.session(python="3.11")
 def minimums(session: nox.Session) -> None:
     """Exercise direct dependency lower bounds on the oldest supported Python."""
-    test_tools = Path(session.create_tmp()) / "test-requirements.txt"
-    session.run(
-        "uv",
-        "export",
-        "--locked",
-        "--only-group",
-        "test",
-        "--no-hashes",
-        "--output-file",
-        str(test_tools),
-        "--quiet",
-        external=True,
-    )
-    session.install(".", "--resolution=lowest-direct", "--reinstall-package", "mnt-ode", "-r", str(test_tools))
+    session.install(".", "--group", "test", "--resolution=lowest-direct")
     session.run("pytest", *session.posargs, env={"QT_QPA_PLATFORM": "offscreen"})
 
 
