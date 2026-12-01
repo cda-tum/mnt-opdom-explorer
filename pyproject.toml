@@ -30,7 +30,7 @@ dependencies = [
     "PyQt6==6.8.1",
     "reactivex==4.0.4",
     "pydantic==2.9.0",
-    "qtawesome==1.4.0",
+    "qtawesome==1.4.2",
     "mnt.pyfiction==0.6.11",
     "matplotlib==3.10.1",
     "pandas==2.2.3",
