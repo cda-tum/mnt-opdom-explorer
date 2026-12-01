@@ -76,4 +76,4 @@ template: |
 
   $NEW_CONTRIBUTORS
 
-  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION
+  [Commit history](https://github.com/$OWNER/$REPOSITORY/commits/$RESOLVED_TAG)

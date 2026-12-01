@@ -25,7 +25,19 @@ jobs:
       contents: write
       pull-requests: read
     steps:
+      - name: Choose the first-release baseline
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          published=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq length)
+          if [ "$published" = 0 ]; then
+            # Compare from the first commit until there is a published stable release.
+            echo 'from=2dd2ab2c6e9d0b90f5f515e013169a8409f79c25' >> "$GITHUB_OUTPUT"
+          fi
       - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          from: ${{ steps.baseline.outputs.from }}
 
   label_pull_request:
     name: Label pull request
