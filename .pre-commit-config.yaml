@@ -78,7 +78,6 @@ repos:
           - pytest-qt
           - PyQt6==6.8.1
           - pydantic
-          - pandas-stubs
           - matplotlib-stubs
 
   # Also run Black on examples in the documentation
