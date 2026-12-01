@@ -6,7 +6,10 @@ import logging
 from typing import TYPE_CHECKING
 
 from mnt.pyfiction import (
-    bdl_input_iterator_params,
+    critical_temperature_domain_contour_tracing,
+    critical_temperature_domain_flood_fill,
+    critical_temperature_domain_grid_search,
+    critical_temperature_domain_random_sampling,
     is_operational_params,
     operational_domain_contour_tracing,
     operational_domain_flood_fill,
@@ -26,7 +29,7 @@ from ..models import (
     SiDBLayoutType,
     SweepDimension,
 )
-from .gate_specification import gate_specification
+from .gate_specification import gate_specification, input_iterator_params
 
 if TYPE_CHECKING:
     from mnt.ode.models import LayoutModel
@@ -79,13 +82,7 @@ class OperationalDomainService:
             sim_params.lambda_tf = phys_sim_settings.lambda_tf
 
             # 2. Configure BDL Input Parameters
-            bdl_input_params = bdl_input_iterator_params()
-            bdl_input_params.input_bdl_config = SettingsToSymbols.BDL_ENCODING_MAP.get(
-                gate_func_settings.input_signal_encoding
-            )
-            if bdl_input_params.input_bdl_config is None:
-                msg = f"Invalid BDL input encoding: {gate_func_settings.input_signal_encoding}"
-                raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
+            bdl_input_params = input_iterator_params(lyt, gate_func_settings.input_signal_encoding)
 
             # 3. Configure Operationality Parameters
             is_op_params = is_operational_params()
@@ -135,27 +132,29 @@ class OperationalDomainService:
             random_samples = op_dom_settings.random_samples
             op_domain_stats = operational_domain_stats()
 
-            logger.info("Calling mnt.pyfiction operational domain function (%s)...", algo)
+            if algo == OperationalDomainAlgorithm.CONTOUR_TRACING and len(sweep_dimensions) > 2:
+                msg = "Contour Tracing algorithm is not compatible with 3D sweeps."
+                raise OperationalDomainError(msg)  # noqa: TRY301
+
+            logger.info("Calling mnt.pyfiction domain search (%s)...", algo)
+            temperature = op_dom_settings.critical_temperature
+            samples = (random_samples,) if algo != OperationalDomainAlgorithm.GRID_SEARCH else ()
             if algo == OperationalDomainAlgorithm.GRID_SEARCH:
-                op_domain_result = operational_domain_grid_search(lyt, target_tts, op_domain_params, op_domain_stats)
+                search = critical_temperature_domain_grid_search if temperature else operational_domain_grid_search
             elif algo == OperationalDomainAlgorithm.RANDOM_SAMPLING:
-                op_domain_result = operational_domain_random_sampling(
-                    lyt, target_tts, random_samples, op_domain_params, op_domain_stats
+                search = (
+                    critical_temperature_domain_random_sampling if temperature else operational_domain_random_sampling
                 )
             elif algo == OperationalDomainAlgorithm.FLOOD_FILL:
-                op_domain_result = operational_domain_flood_fill(
-                    lyt, target_tts, random_samples, op_domain_params, op_domain_stats
-                )
+                search = critical_temperature_domain_flood_fill if temperature else operational_domain_flood_fill
             elif algo == OperationalDomainAlgorithm.CONTOUR_TRACING:
-                if len(sweep_dimensions) > 2:
-                    msg = "Contour Tracing algorithm is not compatible with 3D sweeps."
-                    raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
-                op_domain_result = operational_domain_contour_tracing(
-                    lyt, target_tts, random_samples, op_domain_params, op_domain_stats
+                search = (
+                    critical_temperature_domain_contour_tracing if temperature else operational_domain_contour_tracing
                 )
             else:
                 msg = f"Unknown operational domain algorithm: {algo}"
                 raise OperationalDomainError(msg)  # noqa: TRY301
+            op_domain_result = search(lyt, target_tts, *samples, op_domain_params, op_domain_stats)
 
             msg = (
                 f"Operational domain calculation completed: "

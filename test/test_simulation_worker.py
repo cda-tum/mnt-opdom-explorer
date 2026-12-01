@@ -16,19 +16,20 @@ from mnt.ode import simulation_worker
 from mnt.ode.models import ApplicationSettingsModel, BooleanFunction, LayoutModel, SinglePointResult, SweepDimension
 
 
-@pytest.mark.parametrize("mode", ["domain", "point"])
-def test_worker_outputs(tmp_path: Path, mode: str) -> None:
+@pytest.mark.parametrize(("mode", "temperature"), [("domain", False), ("domain", True), ("point", False)])
+def test_worker_outputs(tmp_path: Path, mode: str, *, temperature: bool) -> None:
     """The child accepts the saved settings and produces results usable by the parent."""
     layout_path = Path(__file__).parent / "resources" / "or_gate.sqd"
     shutil.copyfile(layout_path, tmp_path / "layout.sqd")
     settings = ApplicationSettingsModel()
     settings.gate_function.boolean_function = BooleanFunction.OR
-    settings.operational_domain.x_sweep.parameter_range.min_val = 5.5
-    settings.operational_domain.x_sweep.parameter_range.max_val = 5.7
-    settings.operational_domain.y_sweep.parameter_range.min_val = 4.9
-    settings.operational_domain.y_sweep.parameter_range.max_val = 5.1
+    settings.operational_domain.critical_temperature = temperature
+    settings.operational_domain.x_sweep.parameter_range.min_val = 5.9
+    settings.operational_domain.x_sweep.parameter_range.max_val = 6.1
+    settings.operational_domain.y_sweep.parameter_range.min_val = 3.4
+    settings.operational_domain.y_sweep.parameter_range.max_val = 3.6
     (tmp_path / "settings.json").write_text(settings.model_dump_json(), encoding="utf-8")
-    point = {SweepDimension.EPSILON_R.value: 5.6, SweepDimension.LAMBDA_TF.value: 5.0}
+    point = {SweepDimension.EPSILON_R.value: 6.0, SweepDimension.LAMBDA_TF.value: 3.5}
     (tmp_path / "point.json").write_text(json.dumps(point), encoding="utf-8")
 
     process = subprocess.run(  # noqa: S603 - Exercise the installed module with fixed test arguments.
@@ -44,8 +45,12 @@ def test_worker_outputs(tmp_path: Path, mode: str) -> None:
         assert "PROGRESS 0 Calculating operational domain..." in process.stdout.splitlines()
         with (tmp_path / "domain.csv").open(encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle))
-        assert rows
-        assert {row["operational status"] for row in rows} <= {"0", "1"}
+        # Interior of fiction's reference operational region for the SiQAD OR gate.
+        assert len(rows) == 9
+        assert {row["operational status"] for row in rows} == {"1"}
+        assert ("critical temperature" in rows[0]) == temperature
+        if temperature:
+            assert all(float(row["critical temperature"]) > 0 for row in rows)
     else:
         assert "PROGRESS 100 " in process.stdout
         assert json.loads((tmp_path / "patterns.json").read_text(encoding="utf-8")) == 4

@@ -86,7 +86,7 @@ Use `uvx nox -s tests` to run the suite on Python 3.11 through 3.13. On headless
 
    - **Physical Simulation**: Select a simulation engine. Currently, [_ExGS_](https://fiction.readthedocs.io/en/latest/algorithms/sidb_simulation.html#exhaustive-ground-state-simulation), [_QuickSim_](https://fiction.readthedocs.io/en/latest/algorithms/sidb_simulation.html#exhaustive-ground-state-simulation), and [_QuickExact_](https://fiction.readthedocs.io/en/latest/algorithms/sidb_simulation.html#exhaustive-ground-state-simulation) are available, with faster simulators in development.
    - **Gate Function**: Check the selected Boolean function before running the simulation. The explorer recognizes AND, OR, NAND, NOR, XOR, and XNOR in filenames such as `or_gate.sqd` and defaults to AND when it finds no match. You can override the selection.
-   - **Operational Domain**: Define how the operational domain is simulated. Choose from _Grid Search_, _Random Sampling_, _Flood Fill_, or _Contour Tracing_ algorithms. Additionally, set the dimensions, range, and resolution of the operational domain. You can also configure whether to tolerate or reject kinks in the operational domain.
+   - **Operational Domain**: Define how the operational domain is simulated. Choose from _Grid Search_, _Random Sampling_, _Flood Fill_, or _Contour Tracing_ algorithms. Additionally, set the dimensions, range, and resolution of the operational domain. You can also configure whether to tolerate or reject kinks in the operational domain. Select **Critical temperature** to color operational parameter points by their critical temperature in kelvin.
 
    You can hover over the help icons to get more information.
 
