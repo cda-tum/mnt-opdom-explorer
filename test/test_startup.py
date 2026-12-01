@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 def test_installed_gui_starts_and_closes(tmp_path: Path) -> None:
     """Launch the installed GUI entry point from outside the source tree."""
     program = """
+import sys
+import sysconfig
 from importlib.metadata import distribution
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication, QMainWindow
@@ -20,6 +22,8 @@ from PyQt6.QtWidgets import QApplication, QMainWindow
 exec_event_loop = QApplication.exec
 
 def close_after_startup():
+    if sysconfig.get_config_var("Py_GIL_DISABLED"):
+        assert not sys._is_gil_enabled(), "An imported GUI or simulation dependency enabled the GIL"
     window, = [w for w in QApplication.topLevelWidgets() if isinstance(w, QMainWindow)]
     assert window.isVisible()
     assert not window.windowIcon().isNull()

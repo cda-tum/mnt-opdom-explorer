@@ -7,11 +7,10 @@ authors = [
     { name = "Jan Drewniok", email = "jan.drewniok@tum.de" }
 ]
 keywords = ["MNT", "field-coupled nanocomputing", "silicon dangling-bonds", "logic", "physical simulation", "design automation", "operational domain", "GUI", "PyQt", "SiQAD"]
-license = { file = "LICENSE.md" }
+license = "LicenseRef-Prosperity-3.0.0"
+license-files = ["LICENSE.md"]
 classifiers = [
-    "Development Status :: 1 - Planning",
     "Intended Audience :: Science/Research",
-    "License :: Other/Proprietary License",
     "Natural Language :: English",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
@@ -21,20 +20,23 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
     "Typing :: Typed",
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "PyQt6==6.12.1",
-    "pydantic==2.9.0",
-    "qtawesome==1.4.2",
-    "mnt.pyfiction==0.8.0",
-    "matplotlib==3.11.2",
-    "numpy==2.2.5",
+    "PyQt6>=6.12.1,<7",
+    "pydantic>=2.12,<3",
+    "qtawesome>=1.4.2",
+    "mnt.pyfiction>=0.8.0,<0.9",
+    "matplotlib>=3.11.2",
+    "numpy>=2.2.5",
+    "numpy>=2.3.2; python_version >= '3.14'",
+    "numpy>=2.5.2; python_version >= '3.15'",
 ]
 dynamic = ["version"]
-
 
 [project.gui-scripts]
 mnt-ode = "mnt.ode.app:run_app"
@@ -44,8 +46,6 @@ Repository = "https://github.com/cda-tum/mnt-opdom-explorer"
 Homepage = "https://www.cda.cit.tum.de/research/nanotech/"
 Issues = "https://github.com/cda-tum/mnt-opdom-explorer/issues"
 Discussions = "https://github.com/cda-tum/mnt-opdom-explorer/discussions"
-
-
 
 [build-system]
 requires = ["setuptools>=84.1.0", "setuptools-scm>=9"]
@@ -63,30 +63,22 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools_scm]
 version_file = "src/mnt/ode/_version.py"
 
-
-[tool.check-sdist]
-git-only = [
-    "docs/*",
-    "test/*",
-]
-
-
-[tool.pytest.ini_options]
-minversion = "7.2"
+[tool.pytest]
+minversion = "9.0"
+strict = true
 addopts = [
     "-ra", # Show extra test summary info for (s)skipped, (X)failed, (x)passed
-    "--strict-markers",
-    "--strict-config",
     "--showlocals",
 ]
-xfail_strict = true
-log_cli_level = "info"
+log_level = "INFO"
 testpaths = ["test"]
 qt_api = "pyqt6"
 
-
 [tool.coverage]
 run.source = ["mnt.ode"]
+# Nox tests installed wheels. Map each environment back to the repository for coverage uploads.
+paths.source = ["src/mnt/ode", "*/mnt/ode"]
+run.omit = ["*/_version.py"]
 run.parallel = true
 run.patch = ["subprocess"]
 report.exclude_also = [
@@ -98,9 +90,7 @@ report.exclude_also = [
     'def __repr__', # Often trivial
     'def __str__', # Often trivial
 ]
-# report.fail_under = 80
-
-
+report.show_missing = true
 
 [tool.mypy]
 files = ["src/mnt/ode", "test", "noxfile.py"]
@@ -108,12 +98,9 @@ mypy_path = ["$MYPY_CONFIG_FILE_DIR/src"]
 warn_unused_configs = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 strict = true
-# disallow_untyped_defs = false
 explicit_package_bases = true
 warn_unreachable = true
-plugins = [
-  "pydantic.mypy"
-]
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = [
@@ -127,9 +114,7 @@ line-length = 120
 namespace-packages = ["src/mnt"]
 
 [tool.ruff.lint]
-extend-select = [
-    "ALL"
-]
+select = ["ALL"]
 ignore = [
     "C90", # <...> too complex
     "COM812", # Conflicts with formatter
@@ -149,6 +134,7 @@ isort.required-imports = ["from __future__ import annotations"]
 [tool.ruff.lint.per-file-ignores]
 "test/**" = ["T20", "INP001", "SLF001"]
 "docs/**" = ["T20", "INP001"]
+"scripts/*.py" = ["INP001"]
 "noxfile.py" = ["T20", "TID251"]
 "*.ipynb" = [
     "D", # pydocstyle
@@ -168,25 +154,25 @@ default.extend-ignore-re = [
 wille = "wille"
 
 [tool.uv]
-required-version = ">=0.5.20"
+required-version = ">=0.11"
 
-[tool.uv.sources]
-mnt-ode = { workspace = true }
-
+# Patched Soup Sieve releases used by the documentation theme require Python 3.11.5.
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.11.5" }
 
 [dependency-groups]
-build = [
-    "setuptools>=84.1.0",
-    "setuptools-scm>=9",
-]
 test = [
-    "nox>=2024.10.9",
-    "pytest>=8.3.3",
-    "pytest-console-scripts>=1.4.1",
-    "pytest-cov>=6",
-    "pytest-qt>=4.0.0",
+    "pytest>=9",
+    "pytest-cov>=7.1",
+    "pytest-qt>=4.5",
+]
+docs = [
+    "furo>=2024.8.6",
+    "myst-parser>=4",
+    "sphinx>=8.2",
 ]
 dev = [
-    { include-group = "build" },
     { include-group = "test" },
+    "nox>=2026.10.20",
+    "prek>=0.4",
 ]

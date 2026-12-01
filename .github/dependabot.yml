@@ -1,29 +1,12 @@
 version: 2
 updates:
-  - package-ecosystem: "pip"
-    directory: "/"
-    groups:
-      python-dependencies:
-        patterns:
-          - "*"
+  # Renovate handles Python packages, the uv lockfile and pre-commit hooks.
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      interval: "weekly"
-      day: "friday"
-      time: "06:00"
-      timezone: "Europe/Berlin"
-    assignees:
-      - "marcelwa"
-
-  - package-ecosystem: "github-actions"
-    directory: "/"
+      interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
-        patterns:
-          - "*"
-    schedule:
-      interval: "weekly"
-      day: "friday"
-      time: "06:00"
-      timezone: "Europe/Berlin"
-    assignees:
-      - "marcelwa"
+        patterns: ["*"]

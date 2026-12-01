@@ -2,54 +2,55 @@ name-template: "v$RESOLVED_VERSION (not yet released)"
 tag-template: "v$RESOLVED_VERSION"
 categories:
   - title: "✨ Features and Enhancements"
-    labels:
-      - "enhancement"
-      - "cli"
+    when:
+      labels:
+        - "enhancement"
+        - "cli"
   - title: "⚡️ Performance"
-    labels:
-      - "performance"
+    when:
+      labels:
+        - "performance"
   - title: "🐛 Bug Fixes"
-    labels:
-      - "bug"
-      - "compiler issue"
-      - "small fix"
+    when:
+      labels:
+        - "bug"
+        - "compiler issue"
+        - "small fix"
   - title: "📝 Documentation"
-    labels:
-      - "documentation"
+    when:
+      labels:
+        - "documentation"
   - title: "✅ Testing"
-    labels:
-      - "test"
+    when:
+      labels:
+        - "test"
   - title: "👷 CI"
-    labels:
-      - "github_actions"
+    when:
+      labels:
+        - "github-actions"
   - title: "⬆️ Dependencies"
     collapse-after: 5
-    labels:
-      - "dependencies"
-      - "submodules"
-change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
+    when:
+      labels:
+        - "dependencies"
+        - "submodules"
+  - type: version-resolver
+    semver-increment: major
+    when:
+      label: major
+  - type: version-resolver
+    semver-increment: minor
+    when:
+      label: minor
+  - type: version-resolver
+    semver-increment: patch
+change-template: "- $TITLE (#$NUMBER) $AUTHORS"
 change-title-escapes: '\<*&'
-version-resolver:
-  major:
-    labels:
-      - "major"
-  minor:
-    labels:
-      - "minor"
-  patch:
-    labels:
-      - "patch"
-  default: patch
-autolabeler:
-  - label: "dependencies"
-    title:
-      - "/update pre-commit hooks/i"
-footer: |
-  Many thanks to all contributors!
-
 template: |
   ## 👀 What's Changed
 
   $CHANGES
+
+  Many thanks to all contributors!
 
   **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION
