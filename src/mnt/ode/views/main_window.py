@@ -38,7 +38,7 @@ from .welcome import Welcome
 from .widgets import StatusBarWidget
 
 if TYPE_CHECKING:
-    from mnt.ode.viewmodels import MainWindowViewModel
+    from ..viewmodels import MainWindowViewModel
 
 logger = logging.getLogger(__name__)
 

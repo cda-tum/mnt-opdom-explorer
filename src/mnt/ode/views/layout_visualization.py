@@ -32,7 +32,7 @@ class LayoutVisualizationWidget(QWidget):
 
     def __init__(self, view_model: LayoutPreviewViewModel, parent: QWidget | None = None) -> None:
         """Bind the preview and input slider to the selection model."""
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._vm = view_model
         self._icon_loader = IconLoader()
         self._pixmap = QPixmap()

@@ -18,7 +18,7 @@ class SectionHeaderWidget(QWidget):
             title: The title text.
             parent: The parent widget.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(5)

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from email.utils import getaddresses
 from importlib.metadata import metadata
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict, cast
+
+if TYPE_CHECKING:
+    from email.message import Message
 
 
 class PackageMetadata(TypedDict):
@@ -36,7 +39,8 @@ def get_package_metadata() -> PackageMetadata:
         - license: License name
         - license_url: URL to the license file
     """
-    meta = metadata("mnt-ode")
+    # Importlib's metadata adapter inherits Message, which provides get().
+    meta = cast("Message", metadata("mnt-ode"))
 
     authors = [
         {"name": name, "email": email}

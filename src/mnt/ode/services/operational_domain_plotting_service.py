@@ -7,7 +7,7 @@ import io
 import logging
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, TypeAlias
+from typing import TYPE_CHECKING, Any, ClassVar, TypeAlias, cast
 
 import matplotlib.colors as mcolors
 import numpy as np
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from matplotlib.axes import Axes
+    from mpl_toolkits.mplot3d.axis3d import Axis
 
     NpFloatArray: TypeAlias = np.ndarray[Any, np.dtype[np.float64]]
 
@@ -209,33 +210,33 @@ class OperationalDomainPlottingService:
         title_color = plot_options.title_color
 
         fig = Figure(dpi=plot_options.figure_dpi, facecolor=bg_color)
-        is_3d = z_op is not None
-
         ax: Axes
-        if is_3d:
-            ax = fig.add_subplot(111, projection="3d", facecolor=bg_color)
+        if z_op is not None:
+            ax_3d = fig.add_subplot(111, projection="3d", facecolor=bg_color)
+            ax = ax_3d
             if plot_options.z_range:
-                ax.set_zlim(plot_options.z_range[0], plot_options.z_range[1])  # type: ignore[attr-defined]
+                ax_3d.set_zlim(*plot_options.z_range)
             if plot_options.x_range:
                 ax.set_xticks(np.linspace(plot_options.x_range[0], plot_options.x_range[1], 6))
             if plot_options.y_range:
-                ax.set_yticks(np.linspace(plot_options.y_range[0], plot_options.y_range[1], 6))  # type: ignore[operator]
+                ax.set_yticks(np.linspace(plot_options.y_range[0], plot_options.y_range[1], 6))
             if plot_options.z_range:
-                ax.set_zticks(np.linspace(plot_options.z_range[0], plot_options.z_range[1], 6))  # type: ignore[attr-defined]
+                ax_3d.get_zaxis().set_ticks(np.linspace(plot_options.z_range[0], plot_options.z_range[1], 6))
             if plot_options.z_param is not None:
-                ax.set_zlabel(  # type: ignore[attr-defined]
+                ax_3d.set_zlabel(
                     OperationalDomainPlottingService._LATEX_LABELS.get(plot_options.z_param, f"{plot_options.z_param}"),
                     rotation=90,
                     color=label_color,
                 )
-                ax.zaxis.set_rotate_label(False)  # type: ignore[attr-defined]
-            ax.view_init(elev=30, azim=45)  # type: ignore[attr-defined]
+                ax_3d.get_zaxis().set_rotate_label(False)
+            ax_3d.view_init(elev=30, azim=45)
         else:
+            ax_3d = None
             ax = fig.add_subplot(111, facecolor=bg_color)
             if plot_options.x_range:
                 ax.set_xticks(np.linspace(plot_options.x_range[0], plot_options.x_range[1], 6))
             if plot_options.y_range:
-                ax.set_yticks(np.linspace(plot_options.y_range[0], plot_options.y_range[1], 6))  # type: ignore[operator]
+                ax.set_yticks(np.linspace(plot_options.y_range[0], plot_options.y_range[1], 6))
 
         if plot_options.x_range:
             ax.set_xlim(plot_options.x_range[0], plot_options.x_range[1])
@@ -246,17 +247,14 @@ class OperationalDomainPlottingService:
         for spine in ax.spines.values():
             spine.set_color(axes_color)
         ax.tick_params(colors=axes_color, which="both")
-        # For 3D, also set pane colors if needed
-        if is_3d:
-            ax.xaxis.line.set_color(axes_color)  # type: ignore[attr-defined]
-            ax.yaxis.line.set_color(axes_color)  # type: ignore[attr-defined]
-            ax.zaxis.line.set_color(axes_color)  # type: ignore[attr-defined]
-            ax.xaxis.label.set_color(label_color)
-            ax.yaxis.label.set_color(label_color)
-            ax.zaxis.label.set_color(label_color)  # type: ignore[attr-defined]
-        else:
-            ax.xaxis.label.set_color(label_color)
-            ax.yaxis.label.set_color(label_color)
+        ax.xaxis.label.set_color(label_color)
+        ax.yaxis.label.set_color(label_color)
+        if ax_3d is not None:
+            # Axes3D replaces the inherited X and Y axis attributes with 3D axes.
+            z_axis = ax_3d.get_zaxis()
+            for axis in (cast("Axis", ax_3d.xaxis), cast("Axis", ax_3d.yaxis), z_axis):
+                axis.line.set_color(axes_color)
+            z_axis.label.set_color(label_color)
 
         # Set axis labels
         ax.set_xlabel(
@@ -272,8 +270,8 @@ class OperationalDomainPlottingService:
             ax.set_xscale("log")
         if plot_options.y_log:
             ax.set_yscale("log")
-        if z_op is not None and plot_options.z_log:
-            ax.set_zscale("log")  # type: ignore[attr-defined]
+        if ax_3d is not None and plot_options.z_log:
+            ax_3d.set_zscale("log")
 
         if temperatures is not None:
             if temperatures.size:

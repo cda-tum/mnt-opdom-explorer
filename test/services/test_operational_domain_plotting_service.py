@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from mpl_toolkits.mplot3d import Axes3D
 
 from mnt.ode.models import OperationalDomainPlotOptions, OperationalDomainResultModel, SweepDimension
 from mnt.ode.services import OperationalDomainPlottingService, PlottingError
@@ -77,11 +78,10 @@ def test_3d_csv() -> None:
         ),
     )
     ax = fig.axes[0]
-    assert ax.name == "3d"
+    assert isinstance(ax, Axes3D)
     assert len(ax.collections) == 1
     assert ax.yaxis.get_scale() == "log"
-    assert hasattr(ax, "zaxis")
-    assert ax.zaxis.get_scale() == "log"
+    assert ax.get_zaxis().get_scale() == "log"
 
 
 def test_header_only_csv_retains_3d_axes() -> None:
@@ -116,7 +116,9 @@ def test_temperature_domain_plots_kelvin_and_non_operational_points(*, three_d: 
     ax, colorbar = figure.axes
     assert colorbar.get_ylabel() == "Critical temperature (K)"
     colors = ax.collections[0]
-    assert set(colors.get_array()) == {17.5, 22.25}
+    temperatures = colors.get_array()
+    assert temperatures is not None
+    assert set(temperatures) == {17.5, 22.25}
     assert colors.get_clim() == (17.5, 22.25)
     if three_d:
         assert len(ax.collections) == 2

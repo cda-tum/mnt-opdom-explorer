@@ -62,7 +62,7 @@ class Welcome(QWidget):
             view_model: The WelcomeViewModel instance.
             parent: The parent widget, if any.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._vm = view_model
         self._icon_loader = IconLoader()
         self._is_dark_mode = is_dark_mode()

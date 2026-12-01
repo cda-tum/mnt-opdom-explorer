@@ -20,10 +20,10 @@ class RangeSelectorWidget(QWidget):
     Emits signals when the user changes individual values.
     """
 
-    min_value_changed = pyqtSignal(float)
-    max_value_changed = pyqtSignal(float)
-    step_value_changed = pyqtSignal(float)
-    log_scale_toggled = pyqtSignal(bool)
+    min_value_changed = pyqtSignal(float, arguments=[])
+    max_value_changed = pyqtSignal(float, arguments=[])
+    step_value_changed = pyqtSignal(float, arguments=[])
+    log_scale_toggled = pyqtSignal(bool, arguments=[])
 
     def __init__(
         self,
@@ -37,7 +37,7 @@ class RangeSelectorWidget(QWidget):
             parent: The parent widget, if any.
             log_scale_checkbox: A checkbox owned by the surrounding UI. If omitted, the selector displays its own.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._init_ui(log_scale_checkbox)
 
     def _init_ui(self, log_scale_checkbox: QCheckBox | None) -> None:

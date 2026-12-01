@@ -2,7 +2,9 @@
 ci:
   # pre-commit.ci restricts network access from hooks. CI also checks the lockfile.
   autoupdate_schedule: quarterly
-  skip: [uv-lock]
+  autoupdate_commit_msg: "⬆️ Update pre-commit hooks"
+  autofix_commit_msg: "🎨 Apply pre-commit fixes"
+  skip: [ty, uv-lock]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -11,11 +13,14 @@ repos:
       - id: check-added-large-files
       - id: check-case-conflict
       - id: check-docstring-first
+      - id: check-json
       - id: check-merge-conflict
       - id: check-symlinks
       - id: check-toml
+      - id: check-xml
       - id: check-yaml
       - id: debug-statements
+      - id: detect-private-key
       - id: end-of-file-fixer
       - id: mixed-line-ending
       - id: trailing-whitespace
@@ -27,20 +32,16 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+  - repo: local
     hooks:
-      - id: mypy
+      - id: ty
+        name: ty
+        # A wheel places mnt.ode beside mnt.pyfiction for static import resolution.
+        entry: uv run --isolated --locked --no-editable --reinstall-package mnt-ode ty check
+        language: system
         pass_filenames: false
-        args: []
-        additional_dependencies:
-          - nox
-          - pytest
-          - pytest-qt
-          # 6.12's stubs require pyqtSignal(arguments=...) and declare QObject parents as Self.
-          - PyQt6==6.11.0
-          - pydantic
-          - matplotlib-stubs
+        always_run: true
+        require_serial: true
 
   - repo: https://github.com/rbubley/mirrors-prettier
     rev: v3.10.1

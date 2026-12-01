@@ -86,7 +86,7 @@ from .theme import (
 from .widgets import IconGroupBoxWidget, InfoTagWidget, RangeSelectorWidget, SectionHeaderWidget
 
 if TYPE_CHECKING:
-    from mnt.ode.viewmodels import SettingsViewModel
+    from ..viewmodels import SettingsViewModel
 
 
 class Settings(QWidget):
@@ -102,7 +102,7 @@ class Settings(QWidget):
             view_model: The SettingsViewModel instance.
             parent: The parent widget, if any.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._vm = view_model
         self._icon_loader = IconLoader()
         self._x_param_combo: QComboBox

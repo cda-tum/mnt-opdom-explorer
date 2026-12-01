@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import ValidationError
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
 
-from mnt.ode.models import (
+from ..models import (
     ApplicationSettingsModel,
     AxisScale,
     OperationalDomainAlgorithm,
@@ -26,8 +26,8 @@ class SettingsViewModel(QObject):
     for the Settings view to interact with.
     """
 
-    settings_changed = pyqtSignal(ApplicationSettingsModel)
-    run_simulation_requested = pyqtSignal()
+    settings_changed = pyqtSignal(ApplicationSettingsModel, arguments=[])
+    run_simulation_requested = pyqtSignal(arguments=[])
 
     def __init__(self, initial_settings: ApplicationSettingsModel | None = None, parent: QObject | None = None) -> None:
         """Initializes the SettingsViewModel.
@@ -36,7 +36,7 @@ class SettingsViewModel(QObject):
             initial_settings: The initial ApplicationSettingsModel. If None, defaults are used.
             parent: The parent QObject, if any.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._settings = (
             ApplicationSettingsModel.model_validate(initial_settings.model_dump())
             if initial_settings is not None

@@ -90,7 +90,7 @@ class TestSinglePointResult:
     def test_single_point_result_missing_parameter_point() -> None:
         """Test that parameter_point is required."""
         with pytest.raises(ValidationError) as exc_info:
-            SinglePointResult()  # type: ignore[call-arg]
+            SinglePointResult.model_validate({})
 
         errors = exc_info.value.errors()
         assert len(errors) == 1
@@ -175,7 +175,7 @@ class TestOperationalDomainResultModel:
     def test_operational_domain_result_missing_op_domain() -> None:
         """Test that op_domain is required."""
         with pytest.raises(ValidationError) as exc_info:
-            OperationalDomainResultModel()  # type: ignore[call-arg]
+            OperationalDomainResultModel.model_validate({})
 
         errors = exc_info.value.errors()
         assert len(errors) == 1

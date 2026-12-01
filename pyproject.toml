@@ -92,22 +92,13 @@ report.exclude_also = [
 ]
 report.show_missing = true
 
-[tool.mypy]
-files = ["src/mnt/ode", "test", "noxfile.py"]
-mypy_path = ["$MYPY_CONFIG_FILE_DIR/src"]
-warn_unused_configs = true
-enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-strict = true
-explicit_package_bases = true
-warn_unreachable = true
-plugins = ["pydantic.mypy"]
+# The installed mnt package shadows the source namespace on the import path.
+# Keep source-relative imports under the checkout and let tests resolve the built wheel.
+[tool.ty.environment]
+root = ["."]
 
-[[tool.mypy.overrides]]
-module = [
-    "mnt.pyfiction", # Ignore missing stubs/types for mnt.pyfiction (not typed yet)
-    "qtawesome.*", # Ignore missing stubs/types for qtawesome (no stubs available)
-]
-ignore_missing_imports = true
+[tool.ty.src]
+include = ["src", "test", "docs/conf.py", "noxfile.py"]
 
 [tool.ruff]
 line-length = 120
@@ -175,4 +166,5 @@ dev = [
     { include-group = "test" },
     "nox>=2026.10.20",
     "prek>=0.4",
+    "ty>=0.0.115",
 ]

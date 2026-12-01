@@ -22,14 +22,14 @@ logger = logging.getLogger(__name__)
 class NativeSimulationProcess(QObject):
     """Run one calculation at a time and own its input snapshot and outputs."""
 
-    domain_ready = pyqtSignal(object)  # CSV bytes
-    point_ready = pyqtSignal(list)  # one SVG (or None) per input pattern
-    progress = pyqtSignal(int, str)
-    failed = pyqtSignal(str)
+    domain_ready = pyqtSignal(object, arguments=[])  # CSV bytes
+    point_ready = pyqtSignal(list, arguments=[])  # one SVG (or None) per input pattern
+    progress = pyqtSignal(int, str, arguments=[])
+    failed = pyqtSignal(str, arguments=[])
 
     def __init__(self, parent: QObject | None = None) -> None:
         """Create an idle process controller for a result page."""
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._process: QProcess | None = None
         self._directory: TemporaryDirectory[str] | None = None
         self._operation: Literal["domain", "point"] = "domain"
