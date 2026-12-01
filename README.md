@@ -1,5 +1,5 @@
 ![OS](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square)
-[![License](https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?style=flat-square)](LICENSE.md)
+[![License](https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md)
 [![Paper](https://img.shields.io/badge/IEEE%20NANO-Operational%20Domain%20Explorer-blue?style=flat-square)](https://doi.org/10.1109/NANO63165.2025.11113672)
 [![CI](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?branch=main&style=flat-square&logo=github&label=CI)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml)
 [![CD](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/cd.yml?style=flat-square&logo=github&label=CD)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/cd.yml)
@@ -9,8 +9,8 @@
 <p align="center">
   <a href="https://www.cda.cit.tum.de/research/nanotech/mnt/">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/_static/mnt_light.svg">
-      <img src="docs/_static/mnt_dark.svg" width="60%" alt="Munich Nanotech Toolkit">
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/mnt_light.svg">
+      <img src="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/mnt_dark.svg" width="60%" alt="Munich Nanotech Toolkit">
     </picture>
   </a>
 </p>
@@ -29,7 +29,7 @@ The Operational Domain Explorer is a desktop application for answering that ques
 
 ## Start with your task
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from a desktop session with a supported [Python and platform](docs/installation.md).
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from a desktop session with a supported [Python and platform](https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html).
 
 ```sh
 git clone https://github.com/cda-tum/mnt-opdom-explorer.git
@@ -37,24 +37,24 @@ cd mnt-opdom-explorer
 uv run --locked --no-dev mnt-ode
 ```
 
-| Task                           | Start here                                                                                                              |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| **Simulate your first gate**   | Run a two-dimensional grid search on the [example OR gate](docs/guide.md).                                              |
-| **Analyze your own layout**    | [Prepare an SQD file](docs/layouts.md) and choose the matching input encoding.                                          |
-| **Explain why a gate fails**   | [Inspect individual charge states](docs/guide.md#inspect-a-point) and compare both kink policies.                       |
-| **Compare thermal robustness** | Map [critical temperature](docs/guide.md#explore-critical-temperature) for a Bestagon OR gate.                          |
-| **Plan a sweep**               | Compare [search algorithms, simulation engines, and sweep dimensions](docs/analysis.md).                                |
-| **Contribute to the explorer** | Set up [local checks](docs/contributing.md) and follow the [simulation workflow through the code](docs/development.md). |
+| Task                           | Start here                                                                                                                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Simulate your first gate**   | Run a two-dimensional grid search on the [example OR gate](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html).                                                                                               |
+| **Analyze your own layout**    | [Prepare an SQD file](https://mnt-opdom-explorer.readthedocs.io/en/latest/layouts.html) and choose the matching input encoding.                                                                                           |
+| **Explain why a gate fails**   | [Inspect individual charge states](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html#inspect-a-point) and compare both kink policies.                                                                        |
+| **Compare thermal robustness** | Map [critical temperature](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html#explore-critical-temperature) for a Bestagon OR gate.                                                                           |
+| **Plan a sweep**               | Compare [search algorithms, simulation engines, and sweep dimensions](https://mnt-opdom-explorer.readthedocs.io/en/latest/analysis.html).                                                                                 |
+| **Contribute to the explorer** | Set up [local checks](https://mnt-opdom-explorer.readthedocs.io/en/latest/contributing.html) and follow the [simulation workflow through the code](https://mnt-opdom-explorer.readthedocs.io/en/latest/development.html). |
 
 ## Getting Started
 
-1. Select **Browse Files** and open [`test/resources/or_gate.sqd`](test/resources/or_gate.sqd) from the checkout.
+1. Select **Browse Files** and open [`test/resources/or_gate.sqd`](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/test/resources/or_gate.sqd) from the checkout.
 2. Select **OR**, **QuickExact**, and **Grid Search**. Keep the dielectric constant on X, the Thomas–Fermi screening length on Y, and **None** on Z. Set both step sizes to 0.5.
 3. Select **Run Operational Domain Simulation**. Click a point in the finished plot, then move the input slider below the layout to see which charge configurations produce the expected output.
 
-![OR gate charge distribution beside a two-dimensional operational domain, with one parameter point selected](docs/_static/or-gate-domain.png)
+![OR gate charge distribution beside a two-dimensional operational domain, with one parameter point selected](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/or-gate-domain.png)
 
-The screenshot shows a finer 0.1 step on both axes. The [OR gate walkthrough](docs/guide.md) explains the plot and shows how to compare critical temperatures across a Bestagon OR gate.
+The screenshot shows a finer 0.1 step on both axes. The [OR gate walkthrough](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html) explains the plot and shows how to compare critical temperatures across a Bestagon OR gate.
 
 ## Development
 
@@ -64,7 +64,7 @@ From a checkout, run the tests on your current Python version.
 uv run --locked --group test pytest
 ```
 
-The [contribution guide](docs/contributing.md) covers headless Qt, lint, documentation builds, and test selection. The [development guide](docs/development.md) explains the application architecture and release process. Use [GitHub issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for bug reports, questions, and feature requests.
+The [contribution guide](https://mnt-opdom-explorer.readthedocs.io/en/latest/contributing.html) covers headless Qt, lint, documentation builds, and test selection. The [development guide](https://mnt-opdom-explorer.readthedocs.io/en/latest/development.html) explains the application architecture and release process. Use [GitHub issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for bug reports, questions, and feature requests.
 
 ## Contributors and Supporters
 
@@ -91,11 +91,11 @@ Cite the [explorer paper](https://doi.org/10.1109/NANO63165.2025.11113672) when 
 }
 ```
 
-For the operational-domain search algorithms, cite the [NANOARCH 2023 paper](https://doi.org/10.1145/3611315.3633246). See the [references](docs/references.md) for both publications.
+For the operational-domain search algorithms, cite the [NANOARCH 2023 paper](https://doi.org/10.1145/3611315.3633246). See the [references](https://mnt-opdom-explorer.readthedocs.io/en/latest/references.html) for both publications.
 
 ## License
 
-See the [license terms](LICENSE.md).
+See the [license terms](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md).
 
 ---
 
@@ -106,12 +106,12 @@ The Munich Nanotech Toolkit has been supported by the Bavarian State Ministry fo
 <p align="center">
   <a href="https://www.tum.de/en/">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/_static/tum_dark.svg">
-      <img src="docs/_static/tum_light.svg" width="140" alt="Technical University of Munich">
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/tum_dark.svg">
+      <img src="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/tum_light.svg" width="140" alt="Technical University of Munich">
     </picture>
   </a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://www.stmwk.bayern.de/">
-    <img src="docs/_static/logo-bavaria.svg" width="80" alt="Coat of arms of Bavaria">
+    <img src="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/logo-bavaria.svg" width="80" alt="Coat of arms of Bavaria">
   </a>
 </p>
