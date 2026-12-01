@@ -4,15 +4,35 @@ on:
   push:
     branches:
       - main
+  pull_request_target: # zizmor: ignore[dangerous-triggers] Only the pinned labeler runs; it never checks out pull request code.
+    branches:
+      - main
+    types: [opened, reopened, synchronize, edited]
+  workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   update_release_draft:
-    name: Run
+    name: Update release draft
+    if: github.event_name != 'pull_request_target' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-slim
     permissions:
       contents: write
       pull-requests: read
     steps:
       - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+
+  label_pull_request:
+    name: Label pull request
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: release-drafter/release-drafter/autolabeler@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
