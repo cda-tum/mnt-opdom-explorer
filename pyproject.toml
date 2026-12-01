@@ -27,13 +27,13 @@ classifiers = [
 ]
 requires-python = ">=3.10"
 dependencies = [
-    "PyQt6==6.8.1",
+    "PyQt6==6.11.0",
     "reactivex==4.0.4",
     "pydantic==2.9.0",
     "qtawesome==1.4.2",
     "mnt.pyfiction==0.8.0",
-    "matplotlib==3.10.1",
-    "pandas==2.2.3",
+    "matplotlib==3.10.9",
+    "pandas==2.3.3",
     "numpy==2.2.5",
     "pandas-stubs~=2.2.3",
 ]
