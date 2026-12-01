@@ -43,9 +43,9 @@ def test_navigation_interrupts_active_native_sweep(qtbot: QtBot, action: str) ->
         qtbot.waitSignal(
             vm.status_changed,
             timeout=30000,
-            check_params_cb=lambda busy, progress, message: busy
-            and progress == 0
-            and message == "Calculating operational domain...",
+            check_params_cb=lambda busy, progress, message: (
+                busy and progress == 0 and message == "Calculating operational domain..."
+            ),
         ),
         qtbot.waitSignal(vm.operational_domain_vm_ready) as created,
     ):
