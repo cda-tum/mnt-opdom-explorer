@@ -32,11 +32,7 @@ class WelcomeViewModel(QObject):
 
     @property
     def is_loading(self) -> bool:
-        """Returns whether the ViewModel is in a loading state.
-
-        Returns:
-            bool: True if loading, False otherwise.
-        """
+        """Whether the view model is loading a layout."""
         return self._loading
 
     def accepts_file(self, path: Path) -> bool:

@@ -200,7 +200,9 @@ class SimulationService:
         is_op_params.simulation_parameters = sim_params
         is_op_params.sim_engine = SettingsToSymbols.ENGINE_MAP[engine_choice]
 
-        patterns = operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
+        patterns = (
+            set() if positive_charges else operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
+        )
         kink_induced_patterns = (
             kink_induced_non_operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
             if settings.operational_domain.operational_condition == OperationalCondition.REJECT_KINKS
