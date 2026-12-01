@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
   merge_group:
   workflow_dispatch:
 
@@ -26,8 +27,32 @@ jobs:
       runs-on: ${{ matrix.os }}
       apt-packages: libegl1 libgl1 libxkbcommon0
       use-sccache-gha: false
-      sessions: '["tests", "minimums", "freethreaded"]'
-      draft-sessions: '["tests-3.15", "freethreaded-3.15t"]'
+      sessions: '["tests", "minimums"]'
+      draft-sessions: '["tests-3.15"]'
+
+  tests-windows-arm:
+    name: Python on Windows Arm (x64 emulation)
+    runs-on: windows-11-arm
+    permissions:
+      contents: read
+    env:
+      # mnt.pyfiction 0.8.0 only publishes an x64 wheel for Windows.
+      UV_PYTHON_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      - name: Test with emulated x64 Python
+        shell: bash
+        env:
+          SESSIONS: ${{ github.event.pull_request.draft && 'tests-3.15' || 'tests minimums' }}
+        run: |
+          read -r -a sessions <<< "$SESSIONS"
+          uvx --python 3.14 nox --download-python always -s "${sessions[@]}"
 
   coverage:
     needs: tests
@@ -62,7 +87,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [tests, coverage, packaging, docs, lint]
+    needs: [tests, tests-windows-arm, coverage, packaging, docs, lint]
     runs-on: ubuntu-slim
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0

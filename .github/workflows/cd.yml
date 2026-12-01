@@ -3,7 +3,12 @@ on:
   release:
     types: [published]
   pull_request:
-    paths: [.github/workflows/cd.yml]
+    paths:
+      - .github/workflows/cd.yml
+      - noxfile.py
+      - pyproject.toml
+      - test/test_startup.py
+      - uv.lock
   workflow_dispatch:
 
 permissions: {}
@@ -19,7 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+        os:
+          [
+            ubuntu-26.04,
+            ubuntu-26.04-arm,
+            macos-26,
+            windows-2025,
+            windows-11-arm,
+          ]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -32,13 +44,15 @@ jobs:
           name: ${{ github.event_name == 'pull_request' && 'dev-cibw-wheel' || 'cibw-wheel' }}
           path: dist
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          save-cache: false
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
       - name: Run the installed GUI from the release wheel
-        shell: bash
         env:
-          QT_QPA_PLATFORM: offscreen
-        run: uv run --no-project --python 3.15 --with dist/*.whl --with pytest --with pytest-qt pytest test/test_startup.py
+          # mnt.pyfiction 0.8.0 only publishes an x64 wheel for Windows.
+          UV_PYTHON_ARCH: ${{ matrix.os == 'windows-11-arm' && 'x86_64' || '' }}
+        run: uvx --python 3.14 nox --download-python always -s wheel
 
   publish:
     needs: check-wheel
