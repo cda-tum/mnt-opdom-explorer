@@ -1,22 +1,40 @@
-cff-version: 1.2.0
-message: "If you use this software, please cite it as below."
+cff-version: "1.2.0"
+message: If you use the Explorer, please cite the paper below.
+title: MNT Operational Domain Explorer
+type: software
+repository-code: https://github.com/cda-tum/mnt-opdom-explorer
 authors:
-- family-names: "Walter"
-  given-names: "Marcel"
-  orcid: "0000-0001-5660-9518"
-- family-names: "Drewniok"
-  given-names: "Jan"
-  orcid: "0000-0002-7545-159X"
-- family-names: "Ng"
-  given-names: "Samuel Sze Hang"
-  orcid: "0000-0001-8061-3074"
-- family-names: "Walus"
-  given-names: "Konrad"
-  orcid: "0000-0002-3639-6858"
-- family-names: "Wille"
-  given-names: "Robert"
-  orcid: "0000-0002-4993-7860"
-title: "Reducing the Complexity of Operational Domain Computation in Silicon Dangling Bond Logic"
-version: 0.1.0
-doi: 10.1145/3611315.3633246
-url: "https://github.com/cda-tum/mnt-opdom-explorer"
+  - family-names: Walter
+    given-names: Marcel
+    orcid: https://orcid.org/0000-0001-5660-9518
+  - family-names: Drewniok
+    given-names: Jan
+    orcid: https://orcid.org/0000-0002-7545-159X
+  - family-names: Ng
+    given-names: Samuel Sze Hang
+    orcid: https://orcid.org/0000-0001-8061-3074
+  - family-names: Walus
+    given-names: Konrad
+    orcid: https://orcid.org/0000-0002-3639-6858
+  - family-names: Wille
+    given-names: Robert
+    orcid: https://orcid.org/0000-0002-4993-7860
+preferred-citation:
+  type: conference-paper
+  title: "The Operational Domain Explorer: A Comprehensive Framework to Unveil the Thermal Landscape of Silicon Dangling Bond Logic Beyond Conventional Operability"
+  authors:
+    - family-names: Walter
+      given-names: Marcel
+      orcid: https://orcid.org/0000-0001-5660-9518
+    - family-names: Drewniok
+      given-names: Jan
+      orcid: https://orcid.org/0000-0002-7545-159X
+    - family-names: Wille
+      given-names: Robert
+      orcid: https://orcid.org/0000-0002-4993-7860
+  collection-title: 2025 IEEE 25th International Conference on Nanotechnology (NANO)
+  year: 2025
+  start: 28
+  end: 33
+  doi: 10.1109/NANO63165.2025.11113672
+  url: https://doi.org/10.1109/NANO63165.2025.11113672
