@@ -1,6 +1,17 @@
-name-template: "v$RESOLVED_VERSION (not yet released)"
+name-template: "Operational Domain Explorer v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 categories:
+  - type: pre-exclude
+    when:
+      labels:
+        - "skip-changelog"
+  - title: "⬆️ Dependencies"
+    collapse-after: 5
+    exclusive: true
+    when:
+      labels:
+        - "dependencies"
+        - "submodules"
   - title: "✨ Features and Enhancements"
     when:
       labels:
@@ -28,12 +39,7 @@ categories:
     when:
       labels:
         - "github-actions"
-  - title: "⬆️ Dependencies"
-    collapse-after: 5
-    when:
-      labels:
-        - "dependencies"
-        - "submodules"
+        - "github_actions"
   - type: version-resolver
     semver-increment: major
     when:
@@ -46,11 +52,28 @@ categories:
     semver-increment: patch
 change-template: "- $TITLE (#$NUMBER) $AUTHORS"
 change-title-escapes: '\<*&'
+autolabeler:
+  - labels: ["enhancement"]
+    title: ["/^(✨|:sparkles:|feat[:(])/"]
+  - labels: ["bug"]
+    title: ["/^(🐛|:bug:|fix[:(])/"]
+  - labels: ["performance"]
+    title: ["/^(⚡|:zap:|perf[:(])/"]
+  - labels: ["documentation"]
+    title: ["/^(📝|:memo:|docs[:(])/"]
+  - labels: ["test"]
+    title: ["/^(✅|:white_check_mark:|test[:(])/"]
+  - labels: ["github-actions"]
+    title: ["/^(👷|:construction_worker:|ci[:(])/"]
+  - labels: ["dependencies"]
+    title: ["/^(⬆|:arrow_up:)/", "/^update pre-commit hooks/i"]
 template: |
   ## 👀 What's Changed
 
   $CHANGES
 
-  Many thanks to all contributors!
+  ## 🤝 New Contributors
+
+  $NEW_CONTRIBUTORS
 
   **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION
