@@ -7,7 +7,7 @@ authors = [
     { name = "Jan Drewniok", email = "jan.drewniok@tum.de" }
 ]
 keywords = ["MNT", "field-coupled nanocomputing", "silicon dangling-bonds", "logic", "physical simulation", "design automation", "operational domain", "GUI", "PyQt", "SiQAD"]
-license = "LicenseRef-Prosperity-3.0.0"
+license = "MIT"
 license-files = ["LICENSE.md"]
 classifiers = [
     "Intended Audience :: Science/Research",
@@ -23,14 +23,15 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Topic :: Scientific/Engineering :: Physics",
     "Typing :: Typed",
 ]
 requires-python = ">=3.11"
 dependencies = [
     "PyQt6>=6.12.1,<7",
-    "pydantic>=2.12,<3",
+    "pydantic>=2.14.4,<3",
     "qtawesome>=1.4.2",
-    "mnt.pyfiction>=0.8.0,<0.9",
+    "mnt.pyfiction==0.8.0",
     "matplotlib>=3.11.2",
     "numpy>=2.2.5",
     "numpy>=2.3.2; python_version >= '3.14'",
@@ -154,7 +155,7 @@ default.extend-ignore-re = [
 wille = "wille"
 
 [tool.uv]
-required-version = ">=0.11"
+required-version = ">=0.13.10"
 
 # Patched Soup Sieve releases used by the documentation theme require Python 3.11.5.
 [tool.uv.dependency-groups]

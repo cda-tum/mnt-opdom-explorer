@@ -1163,11 +1163,11 @@ docs = ">=3.11.5"
 [package.metadata]
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.11.2" },
-    { name = "mnt-pyfiction", specifier = ">=0.8.0,<0.9" },
+    { name = "mnt-pyfiction", specifier = "==0.8.0" },
     { name = "numpy", specifier = ">=2.2.5" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
-    { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "pydantic", specifier = ">=2.14.4,<3" },
     { name = "pyqt6", specifier = ">=6.12.1,<7" },
     { name = "qtawesome", specifier = ">=1.4.2" },
 ]

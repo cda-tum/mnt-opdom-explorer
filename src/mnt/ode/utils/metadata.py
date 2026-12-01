@@ -61,7 +61,7 @@ def get_package_metadata() -> PackageMetadata:
                 issues = url
 
     # Get license information
-    license_name = "Prosperity Public License 3.0.0"
+    license_name = meta.get("License-Expression", "MIT")
     license_url = f"{repository}/blob/main/LICENSE.md" if repository else ""
 
     return {
