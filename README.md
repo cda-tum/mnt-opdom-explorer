@@ -1,7 +1,7 @@
 # MNT Operational Domain Explorer
 
 [![CI](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Prosperity%203.0.0-blue)](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md)
+[![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md)
 
 Which variations in material parameters can a silicon dangling bond (SiDB) gate tolerate while it still computes the right output?
 The Operational Domain Explorer is a desktop application for answering that question. Open a SiQAD gate layout, choose the Boolean function it should implement, and sweep two or three physical parameters. The explorer uses the [fiction simulator](https://github.com/cda-tum/fiction) to map where the gate works for every input pattern.
@@ -48,4 +48,4 @@ If you use the explorer in research, cite Marcel Walter, Jan Drewniok, Samuel Sz
 
 The Operational Domain Explorer is part of the Munich Nanotech Toolkit, developed at the [Chair for Design Automation](https://www.cda.cit.tum.de/) at the [Technical University of Munich](https://www.tum.de/). The toolkit has received support from the Bavarian State Ministry for Science and Arts through the Distinguished Professorship Program.
 
-The software is distributed under the [Prosperity Public License 3.0.0](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md).
+The software is distributed under the [MIT License](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md).
