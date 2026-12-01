@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from pydantic import (
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
 
 
 # Enums for categorical settings
-class SimulationEngine(str, Enum):
+class SimulationEngine(StrEnum):
     """Enumeration of available physical simulation engines."""
 
     EXGS = "ExGS"
@@ -68,7 +68,7 @@ class SimulationEngine(str, Enum):
     QUICKSIM = "QuickSim"
 
 
-class BooleanFunction(str, Enum):
+class BooleanFunction(StrEnum):
     """Enumeration of supported Boolean functions."""
 
     AND = "AND"
@@ -79,14 +79,14 @@ class BooleanFunction(str, Enum):
     XNOR = "XNOR"
 
 
-class InputSignalEncoding(str, Enum):
+class InputSignalEncoding(StrEnum):
     """Enumeration of input signal perturber encoding methods."""
 
     DISTANCE = "Distance Encoding"
     PRESENCE = "Presence Encoding"
 
 
-class OperationalDomainAlgorithm(str, Enum):
+class OperationalDomainAlgorithm(StrEnum):
     """Enumeration of operational domain calculation algorithms."""
 
     GRID_SEARCH = "Grid Search"
@@ -95,14 +95,14 @@ class OperationalDomainAlgorithm(str, Enum):
     CONTOUR_TRACING = "Contour Tracing"
 
 
-class OperationalCondition(str, Enum):
+class OperationalCondition(StrEnum):
     """Enumeration of conditions defining operational status."""
 
     TOLERATE_KINKS = "Tolerate Kinks"
     REJECT_KINKS = "Reject Kinks"
 
 
-class SweepDimension(str, Enum):
+class SweepDimension(StrEnum):
     """Enumeration of parameters available for sweeping."""
 
     EPSILON_R = "epsilon_r"
@@ -111,7 +111,7 @@ class SweepDimension(str, Enum):
     NONE = "NONE"  # Only applicable for Z dimension
 
 
-class AxisScale(str, Enum):
+class AxisScale(StrEnum):
     """Enumeration for axis scale."""
 
     LINEAR = "Linear"
