@@ -30,7 +30,7 @@ Keep widget access on the Qt GUI thread. Put mappings from application settings 
 - `test/test_simulation_process.py` and `test/test_simulation_worker.py` cover child process behavior and the worker's results.
 - `test/test_startup.py` launches the installed application and is used by the release smoke test.
 
-See {doc}`contributing` for the local check commands.
+See [Contributing](contributing.md) for the local check commands.
 
 ## Publish a release
 

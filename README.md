@@ -1,5 +1,5 @@
 ![OS](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE.md)
+[![License](https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?style=flat-square)](LICENSE.md)
 [![Paper](https://img.shields.io/badge/IEEE%20NANO-Operational%20Domain%20Explorer-blue?style=flat-square)](https://doi.org/10.1109/NANO63165.2025.11113672)
 [![CI](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?branch=main&style=flat-square&logo=github&label=CI)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml)
 [![CD](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/cd.yml?style=flat-square&logo=github&label=CD)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/cd.yml)
@@ -64,7 +64,7 @@ From a checkout, run the tests on your current Python version.
 uv run --locked --group test pytest
 ```
 
-The [contribution guide](docs/contributing.md) covers headless Qt, lint, documentation builds, and test selection. The [development guide](docs/development.md) explains the application architecture and release process. Use [GitHub issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for bug reports and [discussions](https://github.com/cda-tum/mnt-opdom-explorer/discussions) for questions and ideas.
+The [contribution guide](docs/contributing.md) covers headless Qt, lint, documentation builds, and test selection. The [development guide](docs/development.md) explains the application architecture and release process. Use [GitHub issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for bug reports, questions, and feature requests.
 
 ## Contributors and Supporters
 
@@ -95,7 +95,7 @@ For the operational-domain search algorithms, cite the [NANOARCH 2023 paper](htt
 
 ## License
 
-The explorer is distributed under the [MIT License](LICENSE.md).
+See the [license terms](LICENSE.md).
 
 ---
 

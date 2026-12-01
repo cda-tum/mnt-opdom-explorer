@@ -1,10 +1,10 @@
 # Contributing
 
-Use [GitHub issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for bugs and feature requests and [GitHub discussions](https://github.com/cda-tum/mnt-opdom-explorer/discussions) for questions. For a simulation bug, include the smallest SQD layout that reproduces it, the target function and encoding, the engine and sweep settings, and the expected and observed behavior.
+Use [GitHub issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for questions, bug reports, and feature requests. For a simulation bug, include the smallest SQD layout that reproduces it, the target function and encoding, the engine and sweep settings, and the expected and observed behavior.
 
 ## Set up a checkout
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.10 or newer and use a Python version listed under {doc}`installation`.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.10 or newer and use a Python version listed under [Installation](installation.md).
 
 ```sh
 git clone https://github.com/cda-tum/mnt-opdom-explorer.git
@@ -37,4 +37,4 @@ The `minimums` session checks the declared minimum direct dependencies on the ol
 
 Exercise the relevant workflow using `test/resources/or_gate.sqd` if you change the interface. Add coverage at the layer that owns the changed behavior and check the end-to-end workflow when changing how layers connect. Describe the behavior change and the checks you ran in your pull request. Include an updated screenshot when the visual change matters to users.
 
-See {doc}`development` for where the simulation, plotting, and Qt code live.
+See [Development](development.md) for where the simulation, plotting, and Qt code live.

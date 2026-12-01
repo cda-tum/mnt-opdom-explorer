@@ -4,7 +4,7 @@ This walkthrough maps a two-input OR gate over relative permittivity and screeni
 
 ## Open the example layout
 
-1. {doc}`Launch the explorer <installation>`.
+1. [Launch the explorer](installation.md).
 2. Select **Browse Files** or drag `test/resources/or_gate.sqd` from the repository into the window. If you installed a release, [download the same SQD file](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd).
 3. Confirm that the layout appears on the left. Under **Gate Function**, choose **OR** and **Distance Encoding**.
 
@@ -28,7 +28,7 @@ Click the plot at εᵣ = 5.5 and λ<sub>TF</sub> = 5.0 nm. The explorer snaps t
 
 The screenshot uses a finer step of 0.1 on both axes with the same ranges. At the selected point, input `10` has the wrong output. The red cross highlights the failing output binary-dot logic (BDL) pair. A green check indicates a correct output for the displayed pattern. Teal SiDBs carry a negative charge, gray SiDBs are neutral, and red SiDBs carry a positive charge.
 
-Select **Run Another Simulation** to return to the settings for the same layout. To compare the effect of kinks, choose **Reject Kinks** and rerun the sweep with the same ranges. A lightning symbol in the layout identifies a failure caused by a kink. See {doc}`analysis` for the two operational conditions.
+Select **Run Another Simulation** to return to the settings for the same layout. To compare the effect of kinks, choose **Reject Kinks** and rerun the sweep with the same ranges. A lightning symbol in the layout identifies a failure caused by a kink. See [analysis settings](analysis.md) for the two operational conditions.
 
 ## Explore critical temperature
 
