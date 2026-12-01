@@ -57,7 +57,6 @@ repos:
     rev: 0.40.0
     hooks:
       - id: check-codecov
-      - id: check-dependabot
       - id: check-github-workflows
       - id: check-readthedocs
       - id: check-renovate
