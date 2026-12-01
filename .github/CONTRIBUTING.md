@@ -1,6 +1,6 @@
 # Contributing to the MNT Operational Domain Explorer
 
-Use [GitHub Discussions](https://github.com/cda-tum/mnt-opdom-explorer/discussions) to ask questions or discuss an idea. Use the [issue tracker](https://github.com/cda-tum/mnt-opdom-explorer/issues) for reproducible bugs and concrete feature requests.
+Use the [GitHub issue tracker](https://github.com/cda-tum/mnt-opdom-explorer/issues) for questions, reproducible bugs, and feature requests.
 
 ## Set up the checkout
 

@@ -22,13 +22,13 @@ Read the [contribution guide](.github/CONTRIBUTING.md) and the [documentation](d
 
 ## Build and validation
 
-| Task | Command |
-| --- | --- |
-| Install the development environment | `uv sync --locked` |
-| Launch the GUI from the checkout | `uv run --locked mnt-ode` |
-| Run the tests on Python 3.14 | `uv run --locked nox -s tests --force-python 3.14` |
-| Build the documentation | `uv run --locked nox -s docs` |
-| Run repository lint | `uv run --locked nox -s lint` |
-| Check the dependency lockfile | `uv lock --check` |
+| Task                                | Command                                            |
+| ----------------------------------- | -------------------------------------------------- |
+| Install the development environment | `uv sync --locked`                                 |
+| Launch the GUI from the checkout    | `uv run --locked mnt-ode`                          |
+| Run the tests on Python 3.14        | `uv run --locked nox -s tests --force-python 3.14` |
+| Build the documentation             | `uv run --locked nox -s docs`                      |
+| Run repository lint                 | `uv run --locked nox -s lint`                      |
+| Check the dependency lockfile       | `uv lock --check`                                  |
 
 Select the Nox test interpreter for the behavior you are verifying. Inspect the final diff and report which checks ran, which passed, and any verification still pending.

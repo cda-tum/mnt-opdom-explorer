@@ -45,7 +45,6 @@ mnt-ode = "mnt.ode.app:run_app"
 Repository = "https://github.com/cda-tum/mnt-opdom-explorer"
 Homepage = "https://www.cda.cit.tum.de/research/nanotech/"
 Issues = "https://github.com/cda-tum/mnt-opdom-explorer/issues"
-Discussions = "https://github.com/cda-tum/mnt-opdom-explorer/discussions"
 
 [build-system]
 requires = ["setuptools>=84.1.0", "setuptools-scm>=9"]
