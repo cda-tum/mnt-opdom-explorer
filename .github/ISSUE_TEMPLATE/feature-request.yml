@@ -8,11 +8,7 @@ body:
   - type: markdown
     attributes:
       value: >
-        **Thank you for wanting to suggest a feature for this project!**
-
-        ⚠
-        Verify first that your idea is not [already requested on GitHub](https://github.com/cda-tum/mnt-opdom-explorer/issues).
-
+        Search [existing issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for the same request.
   - type: textarea
     attributes:
       label: What's the problem this feature will solve?
