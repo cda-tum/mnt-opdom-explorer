@@ -23,12 +23,12 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           submodules: recursive
 
       - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 
@@ -39,7 +39,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
 
       - name: Install supported Python versions
-        run: uv python install 3.10 3.11 3.12 3.13
+        run: uv python install 3.11 3.12 3.13
 
       - name: 🐍 Test
         run: uvx nox -s tests --verbose

@@ -18,20 +18,19 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
     "Typing :: Typed",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "PyQt6==6.8.1",
+    "PyQt6==6.12.1",
     "pydantic==2.9.0",
-    "qtawesome==1.4.0",
-    "mnt.pyfiction==0.6.11",
-    "matplotlib==3.10.1",
+    "qtawesome==1.4.2",
+    "mnt.pyfiction==0.8.0",
+    "matplotlib==3.11.2",
     "numpy==2.2.5",
 ]
 dynamic = ["version"]
@@ -49,7 +48,7 @@ Discussions = "https://github.com/cda-tum/mnt-opdom-explorer/discussions"
 
 
 [build-system]
-requires = ["setuptools>=80", "setuptools-scm>=9"]
+requires = ["setuptools>=84.1.0", "setuptools-scm>=9"]
 build-backend = "setuptools.build_meta"
 
 # Map the child package explicitly. mnt.pyfiction provides mnt/__init__.py,
@@ -125,9 +124,7 @@ ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120
-namespace-packages = ["mnt"]
-preview = true
-unsafe-fixes = true
+namespace-packages = ["src/mnt"]
 
 [tool.ruff.lint]
 extend-select = [
@@ -146,6 +143,7 @@ ignore = [
     "TD003",  # Missing issue link for this TODO
     "FIX002" # Line contains TODO, consider resolving the issue
 ]
+isort.known-first-party = ["mnt"]
 isort.required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -178,7 +176,7 @@ mnt-ode = { workspace = true }
 
 [dependency-groups]
 build = [
-    "setuptools>=80",
+    "setuptools>=84.1.0",
     "setuptools-scm>=9",
 ]
 test = [
