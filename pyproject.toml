@@ -31,7 +31,7 @@ dependencies = [
     "reactivex==4.0.4",
     "pydantic==2.9.0",
     "qtawesome==1.4.2",
-    "mnt.pyfiction==0.6.11",
+    "mnt.pyfiction==0.8.0",
     "matplotlib==3.10.1",
     "pandas==2.2.3",
     "numpy==2.2.5",
@@ -52,7 +52,7 @@ Discussions = "https://github.com/cda-tum/mnt-opdom-explorer/discussions"
 
 
 [build-system]
-requires = ["setuptools>=80", "setuptools-scm>=9"]
+requires = ["setuptools>=84.1.0", "setuptools-scm>=9"]
 build-backend = "setuptools.build_meta"
 
 # Map the child package explicitly. mnt.pyfiction provides mnt/__init__.py,
@@ -180,7 +180,7 @@ mnt-ode = { workspace = true }
 
 [dependency-groups]
 build = [
-    "setuptools>=80",
+    "setuptools>=84.1.0",
     "setuptools-scm>=9",
 ]
 test = [
