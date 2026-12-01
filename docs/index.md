@@ -1,21 +1,62 @@
 # MNT Operational Domain Explorer
 
-The explorer shows how a silicon dangling bond (SiDB) logic gate responds to changes in the material it is built on. At each sampled combination of physical parameters, it checks the gate against a target Boolean function. The combinations where the gate produces the expected output for every input pattern form its **operational domain**.
+Which variations in material parameters can a silicon dangling bond (SiDB) gate tolerate while it still computes the right output?
 
-## Launch the explorer
+The Operational Domain Explorer opens SiQAD layouts and uses [fiction](https://github.com/cda-tum/fiction) to test them against a target Boolean function. Plot where a gate works for every input pattern, inspect its simulated charge states, and compare its critical temperature across the same material parameters.
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run the following in a desktop session.
+The explorer is part of the [Munich Nanotech Toolkit](https://www.cda.cit.tum.de/research/nanotech/mnt/) at the [Chair for Design Automation](https://www.cda.cit.tum.de/) at the Technical University of Munich.
 
-```sh
-git clone https://github.com/cda-tum/mnt-opdom-explorer.git
-cd mnt-opdom-explorer
-uv run --locked mnt-ode
-```
+## Start with your task
 
-The checkout includes an OR gate you can simulate immediately. Follow the walkthrough to run a sweep and inspect the charge states.
+Follow the {doc}`installation instructions <installation>` to launch the desktop app.
+
+::::{container} task-grid
+
+:::{container} task-card
+**Simulate your first gate**
+
+Follow the {doc}`OR gate walkthrough <guide>` and inspect the charge states at a sampled point.
+:::
+
+:::{container} task-card
+**Use your own gate**
+
+{doc}`Prepare a SiQAD layout <layouts>` and choose its input encoding.
+:::
+
+:::{container} task-card
+**Plan or interpret a sweep**
+
+Choose {doc}`analysis settings <analysis>` and [compare thermal robustness](guide.md#explore-critical-temperature).
+:::
+
+:::{container} task-card
+**Work on the explorer**
+
+Set up {doc}`local checks <contributing>` and follow the {doc}`simulation workflow through the code <development>`.
+:::
+
+::::
+
+![OR gate charge distribution beside a two-dimensional operational domain, with one parameter point selected](_static/or-gate-domain.png)
 
 ```{toctree}
-:maxdepth: 2
+:maxdepth: 1
+:caption: User Guide
+:hidden:
 
+installation
 guide
+layouts
+analysis
+references
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Developers
+:hidden:
+
+contributing
+development
 ```

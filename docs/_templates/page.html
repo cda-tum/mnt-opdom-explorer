@@ -1,0 +1,23 @@
+{% extends "furo/page.html" %}
+{% block footer %}
+  <div class="acknowledgements">
+    <p>
+      The Munich Nanotech Toolkit has been supported by the Bavarian State
+      Ministry for Science and Arts through the Distinguished Professorship
+      Program.
+    </p>
+    <div class="acknowledgements-logos">
+      <a href="https://www.tum.de/en/">
+        <img class="only-light" src="{{ pathto('_static/tum_light.svg', 1) }}"
+          alt="Technical University of Munich" width="140">
+        <img class="only-dark" src="{{ pathto('_static/tum_dark.svg', 1) }}"
+          alt="Technical University of Munich" width="140">
+      </a>
+      <a href="https://www.stmwk.bayern.de/">
+        <img src="{{ pathto('_static/logo-bavaria.svg', 1) }}"
+          alt="Coat of arms of Bavaria" width="80">
+      </a>
+    </div>
+  </div>
+  {{ super() }}
+{% endblock footer %}

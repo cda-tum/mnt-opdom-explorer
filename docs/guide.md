@@ -1,52 +1,50 @@
 # Explore an OR gate
 
-## Open a layout
+This walkthrough maps a two-input OR gate over relative permittivity and screening length. You'll then inspect the charge state at a point in the plot and compare temperatures across a second OR layout.
 
-Select **Browse Files** or drag `test/resources/or_gate.sqd` from the repository into the window. The preview on the left shows the SiDB layout. Check that **Target Boolean Function** on the right is **OR**. The explorer selects a function from the filename when it recognizes a gate name and defaults to AND otherwise.
+## Open the example layout
 
-For your own gate, use a Si(100) or Si(111) layout in SiQAD's SQD format. Mark input and output SiDBs with `<type>input</type>` and `<type>output</type>` inside the corresponding `<dbdot>` elements. The [example OR layout](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/test/resources/or_gate.sqd) shows both. More layouts are available in [fiction's SiDB gate libraries](https://github.com/cda-tum/fiction/tree/main/experiments/sidb_gate_libraries).
+1. {doc}`Launch the explorer <installation>`.
+2. Select **Browse Files** or drag `test/resources/or_gate.sqd` from the repository into the window. If you installed a release, [download the same SQD file](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd).
+3. Confirm that the layout appears on the left. Under **Gate Function**, choose **OR** and **Distance Encoding**.
 
-Under **Gate Function**, choose the input encoding used by the layout. Distance encoding uses a far or near perturber to represent 0 or 1. Presence encoding uses an absent or present perturber.
+## Sweep two physical parameters
 
-## Set up the sweep
+Under **Physical Simulation**, keep **QuickExact** and the default μ₋ value of −0.28 eV. Under **Operational Domain**, choose **Grid Search** and **Tolerate Kinks**, then set these ranges.
 
-For the example, use the default **QuickExact** simulation engine and **Grid Search**. Keep the dielectric constant on X, the Thomas–Fermi screening length on Y, and **None** on Z. Set the step size on both axes to 0.5 and select **Run Operational Domain Simulation**.
+| Axis | Parameter                                             | Min | Max | Step |
+| ---- | ----------------------------------------------------- | --: | --: | ---: |
+| X    | Relative permittivity (εᵣ)                            |   1 |  10 |  0.5 |
+| Y    | Thomas–Fermi screening length (λ<sub>TF</sub>), in nm |   1 |  10 |  0.5 |
+| Z    | None                                                  |     |     |      |
 
-The default ranges span 1 to 10 on both axes. With a step of 0.5, the simulator evaluates 19 × 19 parameter combinations. Smaller steps give finer detail and take more time. Choose among the following physical parameters.
+Leave **Critical temperature** unchecked and select **Run Operational Domain Simulation**. Grid Search evaluates 19 × 19 parameter combinations with this configuration. The purple markers identify combinations where every input pattern passes. The gray markers identify evaluated combinations where at least one pattern fails.
 
-| Parameter | Meaning                                                                                                   |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| εᵣ        | Relative permittivity of the material                                                                     |
-| λTF       | Thomas–Fermi screening length, in nanometres                                                              |
-| μ₋        | Energy difference between the Fermi level and the neutral-to-negative charge transition, in electronvolts |
+## Inspect a point
 
-The **Physical Simulation** section supplies the values for parameters held fixed during a sweep. Set Z to the third parameter to see a three-dimensional domain.
+Click the plot at εᵣ = 5.5 and λ<sub>TF</sub> = 5.0 nm. The explorer snaps the selection to the sweep grid and simulates that point. Move the slider beneath the layout to switch between the four OR input patterns, `00`, `01`, `10`, and `11`.
 
-## Read the results
+![OR gate charge distribution beside the sweep. The selected point is at a relative permittivity of 5.5 and a screening length of 5 nanometres.](_static/or-gate-domain.png)
 
-Click the two-dimensional plot. The highlighted coordinates show the nearest point on the configured sweep grid. The layout now shows charge states at that point. Move the slider to compare the four input patterns of the OR gate.
+The screenshot uses a finer step of 0.1 on both axes with the same ranges. At the selected point, input `10` has the wrong output. The red cross highlights the failing output binary-dot logic (BDL) pair. A green check indicates a correct output for the displayed pattern. Teal SiDBs carry a negative charge, gray SiDBs are neutral, and red SiDBs carry a positive charge.
 
-![OR gate charge distribution at one selected point on the two-dimensional sweep](_static/or-gate-domain.png)
-
-Purple points mark the operational domain. In the example above, the selected point (5.5, 5.0 nm) falls outside it. The red cross at the output binary-dot logic pair shows that input 10 gives the wrong output. A green check would indicate a correct output.
-
-In the layout, teal SiDBs carry a negative charge, gray SiDBs are neutral, and red SiDBs carry a positive charge. A gate belongs to the operational domain only if all its input patterns pass the selected operational condition.
-
-**Tolerate Kinks** accepts a correct output even if a wire contains a kink. **Reject Kinks** also requires the wires to be free of kinks. A lightning symbol marks a failure caused by a kink.
+Select **Run Another Simulation** to return to the settings for the same layout. To compare the effect of kinks, choose **Reject Kinks** and rerun the sweep with the same ranges. A lightning symbol in the layout identifies a failure caused by a kink. See {doc}`analysis` for the two operational conditions.
 
 ## Explore critical temperature
 
-Select **Critical temperature** under **Operational Domain** and run the simulation again. The color of each operational point now gives its critical temperature in kelvin. Use the color scale beside the plot to compare temperatures across the sweep. Gray points represent non-operational parameter combinations. If the search finds no operational points, the plot has no temperature scale.
+The bundled OR gate reaches the simulator's 400 K upper limit at every operational point in the sweep above. Use the Bestagon OR gate to see a wider range of critical temperatures.
 
-## Choose a search method
+1. [Download the Bestagon OR layout](https://raw.githubusercontent.com/cda-tum/fiction/v0.8.0/experiments/sidb_gate_libraries/bestagon_gates/or.sqd) from fiction v0.8.0 and open it with **File → Open Layout**.
+2. Select **OR**, **QuickExact**, **Distance Encoding**, **Grid Search**, and **Tolerate Kinks**. Keep the fixed μ₋ value of −0.28 eV and Z at **None**.
+3. Sweep relative permittivity on X from 4.5 to 8.5 and screening length on Y from 4 to 7 nm. Use a step of 0.05 on both axes.
+4. Select **Critical temperature** and **Run Operational Domain Simulation**.
 
-Select **Run Another Simulation** to return to the settings for the same layout.
+![Bestagon OR critical-temperature sweep with a kelvin color scale](_static/bestagon-or-critical-temperature.png)
 
-| Method          | When to use it                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| Grid Search     | Evaluate every point on the configured grid, including isolated operational regions.          |
-| Random Sampling | Explore a large grid with a fixed number of samples. Small operational regions can be missed. |
-| Flood Fill      | Expand from random operational seeds to map the connected regions they reach.                 |
-| Contour Tracing | Trace the boundaries of regions reached by random seeds in a two-dimensional sweep.           |
+The color scale gives the calculated critical temperature of each operational point in kelvin. In this example, 999 of the 4,941 grid points are operational, with calculated temperatures from 0.32 K to 11.36 K. Gray points are evaluated combinations that fail the operational condition. If no evaluated points pass, the plot has no temperature color scale.
 
-For a fuller account of the algorithms, see the [operational domain paper](https://doi.org/10.1145/3611315.3633246).
+Compare two differently colored operational points. Both implement OR under the selected condition, but their calculated tolerance for thermal excitation differs. See [critical temperature and operability](analysis.md#critical-temperature-and-operability) for how to interpret the difference.
+
+## Try a third axis
+
+Reopen the bundled OR gate. Under **Operational Domain**, disable **Critical temperature**, and choose **μ₋** on Z. For a small first run, use the original X and Y ranges and 0.5 steps and set Z to −0.4 through −0.2 eV with a step of 0.1 eV. Run **Grid Search**, then drag the 3D plot to rotate it. To inspect charge states at a particular μ₋, set it as a fixed value in **Physical Simulation** and return to a two-dimensional sweep.

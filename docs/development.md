@@ -1,0 +1,39 @@
+# Development
+
+The application uses PyQt6 for the desktop interface, Pydantic for settings, Matplotlib for plots, and fiction for layout parsing and SiDB simulation.
+
+## Find the code
+
+| Path (relative to the repository)                              | Responsibility                                                                    |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `src/mnt/ode/app.py` and `container.py`                        | Start Qt, assemble services and view models, and show the main window.            |
+| `src/mnt/ode/models/`                                          | Define layouts, validated settings, results, and visualization options.           |
+| `src/mnt/ode/services/`                                        | Load SQD files, validate gate geometry, configure fiction, and render results.    |
+| `src/mnt/ode/viewmodels/`                                      | Own application state, navigation, worker coordination, and signals to the views. |
+| `src/mnt/ode/views/`                                           | Bind Qt widgets to view models and display layouts, settings, and figures.        |
+| `src/mnt/ode/simulation_process.py` and `simulation_worker.py` | Run domain and point simulations in a child process and return their results.     |
+| `src/mnt/ode/tasks.py`                                         | Run background loading, preview, and plotting tasks for the desktop application.  |
+
+## Follow a simulation request
+
+1. After an SQD file opens, the main window view model connects the layout preview to the selected gate function and input encoding. The settings view model keeps sweep axes distinct and applies the relevant ranges and options.
+2. When the user runs a sweep, the application gives the results view model the current layout and a settings snapshot. The simulation process starts `python -m mnt.ode.simulation_worker` with that snapshot. The worker validates the geometry and calls the selected fiction search.
+3. The worker returns domain data as CSV. A background task turns the CSV into an unmanaged Matplotlib figure. The Qt view attaches that figure to its canvas.
+4. Clicking a 2D plot snaps the coordinates to the grid and starts a point simulation. The worker returns SVGs of the charge configurations for the input patterns, and the preview shows the selected pattern. Leaving the results view cancels the worker and discards late results.
+
+Keep widget access on the Qt GUI thread. Put mappings from application settings to fiction in the models and services, and keep native simulation work in the child process so the window can respond during a long sweep.
+
+## Locate the tests
+
+- `test/models/` and `test/services/` cover settings, layout parsing, simulation, and figures.
+- `test/viewmodels/` and `test/views/` cover Qt signal delivery, user actions, and the workflow from a layout to a selected plot point.
+- `test/test_simulation_process.py` and `test/test_simulation_worker.py` cover child process behavior and the worker's results.
+- `test/test_startup.py` launches the installed application and is used by the release smoke test.
+
+See {doc}`contributing` for the local check commands.
+
+## Publish a release
+
+Publish a GitHub Release from a version tag such as `v1.2.3`. The [CD workflow](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/cd.yml) builds the wheel from the source distribution and smoke-tests the installed application across the release platform matrix. After the checks pass, the release workflow publishes both artifacts using PyPI Trusted Publishing.
+
+The [trusted publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `mnt-ode` must identify repository `cda-tum/mnt-opdom-explorer`, workflow `cd.yml`, and environment `pypi`.
