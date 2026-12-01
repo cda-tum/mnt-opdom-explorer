@@ -21,6 +21,7 @@ from mnt.ode.models import (
 from mnt.ode.services import SimulationError, SimulationService
 from mnt.pyfiction import (
     input_bdl_configuration,
+    operational_status,
     sidb_100_lattice,
     sidb_111_lattice,
     sidb_simulation_result_100,
@@ -386,7 +387,7 @@ def test_run_simulation_positive_charges_warning(
 ) -> None:
     """Test warning log when positive charges can occur."""
     # Arrange mocks
-    mock_op_patterns.return_value = set()
+    mock_op_patterns.return_value = {0}
     mock_bdl_iterator_main_instance = mock_bdl_iterator_cls.return_value
     mock_bdl_iterator_main_instance.num_input_pairs.return_value = 0
     mock_can_pos_charge.return_value = True
@@ -398,11 +399,12 @@ def test_run_simulation_positive_charges_warning(
     # Assert results
     assert isinstance(result, SinglePointResult)
     assert result.positive_charges_occurred is True
+    assert result.operational_patterns == {0: operational_status.NON_OPERATIONAL}
 
     # Assert logging
     assert "Positive charges may occur" in caplog.text
     mock_is_op_params_cls.assert_called_once()
-    mock_op_patterns.assert_called_once()
+    mock_op_patterns.assert_not_called()
 
 
 @patch(f"{MODULE_PATH}.operational_input_patterns")
