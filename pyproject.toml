@@ -18,21 +18,20 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
     "Typing :: Typed",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "PyQt6==6.12.1",
     "reactivex==4.0.4",
     "pydantic==2.9.0",
     "qtawesome==1.4.2",
     "mnt.pyfiction==0.8.0",
-    "matplotlib==3.10.9",
+    "matplotlib==3.11.2",
     "pandas==2.3.3",
     "numpy==2.2.5",
     "pandas-stubs~=2.2.3",
