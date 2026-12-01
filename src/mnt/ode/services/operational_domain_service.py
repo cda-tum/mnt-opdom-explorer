@@ -32,7 +32,7 @@ from ..models import (
 from .gate_specification import gate_specification, input_iterator_params
 
 if TYPE_CHECKING:
-    from mnt.ode.models import LayoutModel
+    from ..models import LayoutModel
 
 logger = logging.getLogger(__name__)
 

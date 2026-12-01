@@ -55,9 +55,9 @@ def test_layout_model_missing_layout(valid_path: Path) -> None:
 def test_layout_model_invalid_path_type(default_100_lattice: sidb_100_lattice) -> None:
     """Test ValidationError when source_file_path has the wrong type."""
     with pytest.raises(ValidationError, match=R"Input is not a valid path"):
-        LayoutModel(source_file_path=123, sidb_layout=default_100_lattice)
+        LayoutModel.model_validate({"source_file_path": 123, "sidb_layout": default_100_lattice})
 
     # Accept both 'pathlib.Path' and 'pathlib._local.Path' (Python 3.13 compatibility)
     path_regex = r"Input is not a valid path for <class 'pathlib(\._local)?\.Path'>"
     with pytest.raises(ValidationError, match=path_regex):
-        LayoutModel(source_file_path=None, sidb_layout=default_100_lattice)
+        LayoutModel.model_validate({"source_file_path": None, "sidb_layout": default_100_lattice})

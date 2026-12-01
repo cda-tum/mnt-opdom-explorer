@@ -17,9 +17,9 @@ class WelcomeViewModel(QObject):
     Decouples the view from business logic and state management.
     """
 
-    loading_state_changed = pyqtSignal(bool, str, object)  # loading, message, progress (int or None)
-    file_selected = pyqtSignal(str)  # file_path
-    error_occurred = pyqtSignal(str)
+    loading_state_changed = pyqtSignal(bool, str, object, arguments=[])  # loading, message, progress (int or None)
+    file_selected = pyqtSignal(str, arguments=[])  # file_path
+    error_occurred = pyqtSignal(str, arguments=[])
 
     def __init__(self, parent: QObject | None = None) -> None:
         """Initializes the WelcomeViewModel.
@@ -27,7 +27,7 @@ class WelcomeViewModel(QObject):
         Args:
             parent: The parent QObject, if any.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._loading = False
 
     @property

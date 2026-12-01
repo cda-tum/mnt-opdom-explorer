@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 class OperationalDomainView(QWidget):
     """View for displaying the operational domain plot."""
 
-    plot_clicked = pyqtSignal(float, float)  # (x, y)
+    plot_clicked = pyqtSignal(float, float, arguments=[])  # (x, y)
 
     def __init__(
         self,
@@ -52,7 +52,7 @@ class OperationalDomainView(QWidget):
             view_model: The ViewModel for operational domain logic.
             parent: Optional parent widget.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._vm = view_model
         self._icon_loader = IconLoader()
         self._canvas: FigureCanvas | None = None

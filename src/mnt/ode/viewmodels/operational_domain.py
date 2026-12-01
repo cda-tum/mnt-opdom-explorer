@@ -39,18 +39,18 @@ def _label_decimals(sweep: ParameterRangeModel) -> int:
 class OperationalDomainViewModel(QObject):
     """Own the simulation, plotting and point-inspection state of one results page."""
 
-    simulation_started = pyqtSignal()
-    simulation_finished = pyqtSignal()
-    plot_ready = pyqtSignal(Figure)
-    error_occurred = pyqtSignal(str)
-    highlight_point_changed = pyqtSignal(float, float, OperationalDomainPlotOptions)
-    highlight_cleared = pyqtSignal()
-    single_point_layout_svgs_ready = pyqtSignal(list)
-    layout_visualization_reset_requested = pyqtSignal()
-    status_message_requested = pyqtSignal(str)
-    status_progress_requested = pyqtSignal(int, str)
-    status_clear_requested = pyqtSignal(str)
-    settings_navigation_requested = pyqtSignal()
+    simulation_started = pyqtSignal(arguments=[])
+    simulation_finished = pyqtSignal(arguments=[])
+    plot_ready = pyqtSignal(Figure, arguments=[])
+    error_occurred = pyqtSignal(str, arguments=[])
+    highlight_point_changed = pyqtSignal(float, float, OperationalDomainPlotOptions, arguments=[])
+    highlight_cleared = pyqtSignal(arguments=[])
+    single_point_layout_svgs_ready = pyqtSignal(list, arguments=[])
+    layout_visualization_reset_requested = pyqtSignal(arguments=[])
+    status_message_requested = pyqtSignal(str, arguments=[])
+    status_progress_requested = pyqtSignal(int, str, arguments=[])
+    status_clear_requested = pyqtSignal(str, arguments=[])
+    settings_navigation_requested = pyqtSignal(arguments=[])
 
     def __init__(
         self,
@@ -61,7 +61,7 @@ class OperationalDomainViewModel(QObject):
         thread_pool: QThreadPool | None = None,
     ) -> None:
         """Bind one layout and settings snapshot to the simulation session."""
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._layout_model = layout_model
         self._settings = settings
         self._plot_options = plot_options

@@ -22,12 +22,12 @@ _CACHE_SIZE = 8
 class LayoutPreviewViewModel(QObject):
     """Keep at most one render in flight and publish only the current selection."""
 
-    selection_changed = pyqtSignal(int, object, object, str)  # index, count, SVG, display message
-    layout_prepared = pyqtSignal(str)  # empty on success, error if input enumeration failed
+    selection_changed = pyqtSignal(int, object, object, str, arguments=[])  # index, count, SVG, display message
+    layout_prepared = pyqtSignal(str, arguments=[])  # empty on success, error if input enumeration failed
 
     def __init__(self, service: LayoutVisualizationService, pool: QThreadPool, parent: QObject | None = None) -> None:
         """Start with an empty distance-encoded layout."""
-        super().__init__(parent)
+        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._service = service
         self._pool = pool
         self._encoding = InputSignalEncoding.DISTANCE

@@ -36,11 +36,11 @@ _READY_MESSAGE = "Ready. Please load an SQD file."
 class MainWindowViewModel(QObject):
     """Own the current layout and the lifetime of its operational domain workflow."""
 
-    status_changed = pyqtSignal(bool, int, str)  # busy, percentage (-1 if indeterminate), message
-    can_run_simulation_changed = pyqtSignal(bool)
-    welcome_requested = pyqtSignal()
-    settings_requested = pyqtSignal()
-    operational_domain_vm_ready = pyqtSignal(OperationalDomainViewModel)
+    status_changed = pyqtSignal(bool, int, str, arguments=[])  # busy, percentage (-1 if indeterminate), message
+    can_run_simulation_changed = pyqtSignal(bool, arguments=[])
+    welcome_requested = pyqtSignal(arguments=[])
+    settings_requested = pyqtSignal(arguments=[])
+    operational_domain_vm_ready = pyqtSignal(OperationalDomainViewModel, arguments=[])
 
     def __init__(
         self,

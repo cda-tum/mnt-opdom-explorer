@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
 from matplotlib.backend_bases import MouseButton, MouseEvent
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from PyQt6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
@@ -61,12 +62,13 @@ def test_explore_or_gate(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
         canvas.callbacks.process(
             "button_press_event", MouseEvent("button_press_event", canvas, x, y, button=MouseButton.LEFT)
         )
-    assert axes.collections[-1].get_offsets().tolist() == [[5.6, 5.0]]
+    np.testing.assert_equal(axes.collections[-1].get_offsets(), [[5.6, 5.0]])
     assert len(charged.args[0]) == 4
     assert all(charged.args[0])
     assert not preview.pixmap_label.pixmap().isNull()
 
     rerun = result.findChild(QPushButton, "runButton")
+    assert rerun is not None
     with qtbot.waitSignal(vm.settings_requested):
         rerun.click()
     assert window.settings_widget.isVisible()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PyQt6.QtWidgets import QLabel, QWidget
 
-from mnt.ode.utils import IconLoader
+from ...utils import IconLoader
 
 
 class InfoTagWidget(QLabel):

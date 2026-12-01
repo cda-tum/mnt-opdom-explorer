@@ -38,7 +38,7 @@ class LoadFileTask(QRunnable):
     class Signals(QObject):
         """Signals available from a running worker thread."""
 
-        finished = pyqtSignal(object, str, str)  # LayoutModel | None, file_path, error_message
+        finished = pyqtSignal(object, str, str, arguments=[])  # LayoutModel | None, file_path, error_message
 
     def __init__(self, sqd_file_service: SQDFileService, file_path: str) -> None:
         """Initialize the LoadFileTask.
@@ -83,7 +83,7 @@ class GenerateLayoutPreviewTask(QRunnable):
     class Signals(QObject):
         """Report pattern count, selected SVG and any preparation error."""
 
-        finished = pyqtSignal(object, object, str)
+        finished = pyqtSignal(object, object, str, arguments=[])
 
     def __init__(
         self, service: LayoutVisualizationService, layout: LayoutModel, encoding: InputSignalEncoding, index: int
@@ -116,7 +116,7 @@ class PlotOperationalDomainTask(QRunnable):
     class Signals(QObject):
         """Publish the finished figure or the plotting error."""
 
-        finished = pyqtSignal(object, str)
+        finished = pyqtSignal(object, str, arguments=[])
 
     def __init__(self, csv: bytes, options: OperationalDomainPlotOptions) -> None:
         """Keep the domain bytes and requested appearance until plotting finishes."""

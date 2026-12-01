@@ -15,10 +15,10 @@ class StatusBarWidget(QStatusBar):
     supporting both indeterminate (busy) and determinate (progress) modes.
     """
 
-    message_changed: pyqtSignal = pyqtSignal(str)
-    indeterminate_message: pyqtSignal = pyqtSignal(str)
-    progress_update: pyqtSignal = pyqtSignal(int, int, str)
-    visibility_changed: pyqtSignal = pyqtSignal(str)
+    message_changed: pyqtSignal = pyqtSignal(str, arguments=[])
+    indeterminate_message: pyqtSignal = pyqtSignal(str, arguments=[])
+    progress_update: pyqtSignal = pyqtSignal(int, int, str, arguments=[])
+    visibility_changed: pyqtSignal = pyqtSignal(str, arguments=[])
 
     def __init__(self, parent: QWidget | None = None) -> None:
         """Initializes the StatusBarWidget.
