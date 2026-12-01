@@ -128,9 +128,7 @@ ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120
-namespace-packages = ["mnt"]
-preview = true
-unsafe-fixes = true
+namespace-packages = ["src/mnt"]
 
 [tool.ruff.lint]
 extend-select = [
@@ -149,6 +147,7 @@ ignore = [
     "TD003",  # Missing issue link for this TODO
     "FIX002" # Line contains TODO, consider resolving the issue
 ]
+isort.known-first-party = ["mnt"]
 isort.required-imports = ["from __future__ import annotations"]
 
 [tool.ruff.lint.per-file-ignores]
