@@ -127,7 +127,9 @@ class SimulationService:
         simulation_results: dict[int, SimulationPointResultType | None] = {}
         for index in range(num_input_patterns):
             try:
-                simulation_results[index] = engine_func(iterator[index].get_layout(), engine_params)
+                # fiction 0.8.0 ground states share their input layout; advancing the iterator changes its sites.
+                pattern_layout = iterator[index].get_layout().clone()
+                simulation_results[index] = engine_func(pattern_layout, engine_params)
             except Exception:
                 logger.exception("Simulation failed for input pattern %d at point %s", index, parameter_point)
                 simulation_results[index] = None

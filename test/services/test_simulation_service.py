@@ -17,10 +17,13 @@ from mnt.ode.models import (
     SweepDimension,
 )
 from mnt.ode.services import SimulationError, SimulationService
+from mnt.ode.services.gate_specification import input_iterator_params
 from mnt.pyfiction import (
+    bdl_input_iterator_100,
     input_bdl_configuration,
     operational_status,
     quickexact,
+    sidb_100_lattice,
     sidb_111_lattice,
     sidb_simulation_result_100,
     sidb_simulation_result_111,
@@ -60,9 +63,15 @@ def test_ground_states_at_swept_point(gate_layout: LayoutModel, encoding: InputS
         result = SimulationService.run_simulation_at_point(gate_layout, settings, point, progress)
     assert result.parameter_point == point
     assert set(result.results) == set(result.operational_patterns) == {0, 1, 2, 3}
-    assert all(
-        isinstance(state, sidb_simulation_result_100) and state.groundstates() for state in result.results.values()
-    )
+    original = gate_layout.sidb_layout
+    assert isinstance(original, sidb_100_lattice)
+    params = input_iterator_params(original, encoding)
+    for index, state in result.results.items():
+        expected = set(bdl_input_iterator_100(original, params)[index].get_layout().cells())
+        assert isinstance(state, sidb_simulation_result_100)
+        groundstates = state.groundstates()
+        assert groundstates
+        assert all(set(distribution.cells()) == expected for distribution in groundstates)
     assert [call.args[0] for call in progress.call_args_list] == [25, 50, 75, 100]
     physics = engine.call_args.args[1].simulation_parameters
     assert (physics.epsilon_r, physics.lambda_tf, physics.mu_minus) == (6.0, 3.5, settings.physical_simulation.mu_minus)

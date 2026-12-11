@@ -32,6 +32,8 @@ cd mnt-opdom-explorer
 uv run --locked --no-dev mnt-ode
 ```
 
+On Windows on Arm, run the checkout with `uv run --locked --no-dev --python cpython-3.14-windows-x86_64 mnt-ode` to use the x86-64 fiction wheel.
+
 The lockfile pins the dependencies used by the checkout. The repository also includes the OR gate used in the [first simulation](guide.md).
 
 ## Troubleshooting
