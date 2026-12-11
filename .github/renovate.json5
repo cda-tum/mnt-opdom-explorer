@@ -4,13 +4,37 @@
     "config:recommended",
     ":gitSignOff",
     "helpers:pinGitHubActionDigestsToSemver",
+    ":automergeDigest",
+    ":combinePatchMinorReleases",
+    ":configMigration",
+    ":enablePreCommit",
   ],
   enabledManagers: ["github-actions", "pep621", "pre-commit"],
-  "pre-commit": { enabled: true },
-  lockFileMaintenance: { enabled: true },
+  // Let Renovate wait for CI. GitHub has no required status checks on main.
+  platformAutomerge: false,
+  lockFileMaintenance: {
+    enabled: true,
+    automerge: true,
+    // A lockfile refresh has no release timestamp of its own.
+    minimumReleaseAge: null,
+    commitMessagePrefix: "⬆️🔒",
+  },
+  minimumReleaseAge: "3 days",
   labels: ["dependencies"],
-  schedule: ["every weekend"],
+  schedule: ["* * * * 0,6"],
   packageRules: [
     { matchManagers: ["github-actions"], addLabels: ["github-actions"] },
+    {
+      groupName: "patch updates",
+      matchUpdateTypes: ["patch"],
+      matchCurrentVersion: "!/^[vV]?0[.]0[.]/",
+      automerge: true,
+    },
+    {
+      groupName: "stable minor updates",
+      matchUpdateTypes: ["minor"],
+      matchCurrentVersion: "!/^[vV]?0[.]/",
+      automerge: true,
+    },
   ],
 }
