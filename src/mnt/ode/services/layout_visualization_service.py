@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -46,16 +47,30 @@ def _detect_pairs(lyt: SiDBLayoutType, cell_type: sidb_technology.cell_type) -> 
         return []
 
 
+_RGB_HEX = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?")
+
+
 def _element(parent: Element, tag: str, **attributes: float | str) -> Element:
-    """Serialize SVG measurements compactly and let ElementTree escape attribute values."""
-    return SubElement(
-        parent,
-        tag,
-        {
-            name.replace("_", "-"): format(value, ".10g") if isinstance(value, float) else str(value)
-            for name, value in attributes.items()
-        },
-    )
+    """Serialize SVG measurements and convert Matplotlib color specifications to SVG paints."""
+    svg = {
+        name.replace("_", "-"): format(value, ".10g") if isinstance(value, float) else str(value)
+        for name, value in attributes.items()
+    }
+    for paint in ("fill", "stroke"):
+        color = svg.get(paint)
+        if color is None or color in {"red", "green", "none", "url(#lattice)"} or _RGB_HEX.fullmatch(color):
+            continue
+        if color.lower() == "none":
+            svg[paint] = "none"
+            continue
+        # The default palette uses SVG paints directly. Load Matplotlib only for custom colors.
+        from matplotlib.colors import to_hex  # noqa: PLC0415
+
+        rgba = to_hex(color, keep_alpha=True)
+        svg[paint] = rgba[:7]
+        if rgba[7:] != "ff":
+            svg.setdefault(f"{paint}-opacity", format(int(rgba[7:], 16) / 255, ".10g"))
+    return SubElement(parent, tag, svg)
 
 
 @dataclass(frozen=True)
@@ -132,7 +147,8 @@ def _draw_grid(
         height=height,
     )
     for x, y in ((tx, ty), (tx + lattice.basis_x * scale, ty + lattice.basis_y * scale)):
-        _element(pattern, "circle", cx=x, cy=y, r=radius, fill=opts.neutral_dot_color)
+        # The covering rectangle supplies the fixed grid opacity, overriding any color alpha.
+        _element(pattern, "circle", cx=x, cy=y, r=radius, fill=opts.neutral_dot_color, fill_opacity=1)
     _element(
         root,
         "rect",
@@ -299,27 +315,38 @@ class LayoutVisualizationService:
             raise LayoutVisualizationError(msg)
         opts = options or LayoutVisualizationOptions()
         try:
-            params = input_iterator_params(original, encoding)
-            if isinstance(original, sidb_100_lattice):
-                iterator = bdl_input_iterator_100(original, params)
-            elif isinstance(original, sidb_111_lattice):
-                iterator = bdl_input_iterator_111(original, params)
-            else:
-                msg = "Unsupported layout type for BDL iterator."
-                raise LayoutVisualizationError(msg)  # noqa: TRY301
-            pairs = iterator.num_input_pairs()
+            iterator = None
+            if original.num_pis():
+                params = input_iterator_params(original, encoding)
+                if isinstance(original, sidb_100_lattice):
+                    iterator = bdl_input_iterator_100(original, params)
+                elif isinstance(original, sidb_111_lattice):
+                    iterator = bdl_input_iterator_111(original, params)
+                else:
+                    msg = "Unsupported layout type for BDL iterator."
+                    raise LayoutVisualizationError(msg)  # noqa: TRY301
+            pairs = iterator.num_input_pairs() if iterator is not None else 0
             count = 1 << pairs
             if index is not None and not 0 <= index < count:
                 msg = f"Input index {index} is outside the {count} available patterns."
                 raise LayoutVisualizationError(msg)  # noqa: TRY301
             bounds = original.bounding_box_2d()
-            input_pairs = _detect_pairs(original, sidb_technology.cell_type.INPUT) if opts.show_input_labels else []
+            input_pairs = (
+                _detect_pairs(original, sidb_technology.cell_type.INPUT) if pairs and opts.show_input_labels else []
+            )
             patterns = []
             for selected in range(count) if index is None else (index,):
                 config = ChargeLayoutVisualizationConfiguration(
                     binary_input_string=f"{selected:0{pairs}b}" if pairs else None
                 )
-                svg = _render(iterator[selected].get_layout(), opts, config, bounds, input_pairs, ())
+                svg = _render(
+                    iterator[selected].get_layout() if iterator is not None else original,
+                    opts,
+                    config,
+                    bounds,
+                    input_pairs,
+                    (),
+                )
                 patterns.append(svg)
         except Exception as exc:
             msg = f"Failed to generate layout preview: {exc}"

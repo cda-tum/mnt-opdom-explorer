@@ -9,6 +9,7 @@ from xml.etree.ElementTree import fromstring
 
 import pytest
 from PyQt6.QtCore import QByteArray
+from PyQt6.QtGui import QImage, QPainter
 from PyQt6.QtSvg import QSvgRenderer
 
 from mnt.ode.models import InputSignalEncoding, LayoutModel, LayoutVisualizationOptions
@@ -84,9 +85,10 @@ def test_charge_status_symbols(gate_layout: LayoutModel) -> None:
     assert layout is not None
     charged = charge_distribution_surface_100(layout)
     good, bad = operational_status.OPERATIONAL, operational_status.NON_OPERATIONAL
-    missing, success, failure, kink = LayoutVisualizationService.create_charge_distribution_svgs(
-        layout, [None, charged, charged, charged], [None, good, bad, bad], [None, None, None, bad]
-    )
+    with patch.dict("sys.modules", {"matplotlib.colors": None}):
+        missing, success, failure, kink = LayoutVisualizationService.create_charge_distribution_svgs(
+            layout, [None, charged, charged, charged], [None, good, bad, bad], [None, None, None, bad]
+        )
     assert missing is None
     assert success
     assert b'aria-label="Operational"' in success
@@ -142,7 +144,7 @@ def test_surface_atoms_and_grid_at_physical_sites(
     for site in occupied:
         lattice.assign_cell_type(site, sidb_technology.cell_type.NORMAL)
     model = LayoutModel(source_file_path=Path("surface.sqd"), sidb_layout=lattice)
-    opts = LayoutVisualizationOptions(background_color="black", neutral_dot_color="red", highlight_fill_color="white")
+    opts = LayoutVisualizationOptions(background_color="black", neutral_dot_color="#f001", highlight_fill_color="white")
     (svg,) = LayoutVisualizationService.create_layout_svgs(model, InputSignalEncoding.DISTANCE, opts)
     assert svg
 
@@ -174,7 +176,58 @@ def test_sparse_layout_svg_is_independent_of_empty_area() -> None:
     for site in [(0, 0), (50_000, 50_000)]:
         lattice.assign_cell_type(site, sidb_technology.cell_type.NORMAL)
     model = LayoutModel(source_file_path=Path("sparse.sqd"), sidb_layout=lattice)
-    count, svg = LayoutVisualizationService.create_layout_preview(model, InputSignalEncoding.PRESENCE, 0)
+    with (
+        patch(f"{SERVICE}.input_iterator_params") as wires,
+        patch(f"{SERVICE}.bdl_input_iterator_100") as iterator,
+        patch(f"{SERVICE}.detect_bdl_pairs") as pairs,
+    ):
+        count, svg = LayoutVisualizationService.create_layout_preview(model, InputSignalEncoding.PRESENCE, 0)
+        with pytest.raises(LayoutVisualizationError, match="Input index 1 is outside the 1 available patterns"):
+            LayoutVisualizationService.create_layout_preview(model, InputSignalEncoding.PRESENCE, 1)
+    wires.assert_not_called()
+    iterator.assert_not_called()
+    pairs.assert_not_called()
     assert count == 1
     assert svg
     assert len(svg) < 3_000
+
+
+@pytest.mark.parametrize(
+    ("color", "expected"),
+    [
+        ("tab:orange", (255, 127, 14, 255)),
+        ("r", (255, 0, 0, 255)),
+        ("0.5", (128, 128, 128, 255)),
+        ("rebeccapurple", (102, 51, 153, 255)),
+        ("#22446680", (34, 68, 102, 128)),
+    ],
+)
+def test_configured_layout_colors_render_in_qt(
+    gate_layout: LayoutModel, color: str, expected: tuple[int, int, int, int]
+) -> None:
+    """The preview preserves Matplotlib colors and alpha when Qt paints the SVG."""
+    opts = LayoutVisualizationOptions(
+        background_color="none",
+        highlight_fill_color=color,
+        highlight_border_color="r",
+        show_grid_dots=False,
+        show_input_labels=False,
+        markersize_sidb=20,
+        edge_width_sidb=4,
+    )
+    svg = LayoutVisualizationService.create_layout_svgs(gate_layout, InputSignalEncoding.DISTANCE, opts)[0]
+    assert svg
+    root = fromstring(svg)  # noqa: S314 - generated in this test
+    vx, vy, vw, vh = map(float, root.attrib["viewBox"].split())
+    site = root.find("{*}circle")
+    assert site is not None
+    renderer = QSvgRenderer(QByteArray(svg))
+    image = QImage(renderer.defaultSize(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(0)
+    with QPainter(image) as painter:
+        renderer.render(painter)
+    x = float(site.attrib["cx"]) - vx
+    y = round((float(site.attrib["cy"]) - vy) * image.height() / vh)
+    center = image.pixelColor(round(x * image.width() / vw), y).getRgb()
+    assert center == pytest.approx(expected, abs=1)  # Qt rounds premultiplied-alpha channels.
+    assert image.pixelColor(round((x + 10) * image.width() / vw), y).name() == "#ff0000"
