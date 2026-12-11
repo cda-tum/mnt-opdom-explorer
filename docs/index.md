@@ -1,5 +1,7 @@
 # MNT Operational Domain Explorer
 
+[![PyPI](https://img.shields.io/pypi/v/mnt-ode?logo=pypi&style=flat-square)](https://pypi.org/project/mnt-ode/)
+
 Which variations in material parameters can a silicon dangling bond (SiDB) gate tolerate while it still computes the right output?
 
 The Operational Domain Explorer opens SiQAD layouts and uses [fiction](https://github.com/cda-tum/fiction) to test them against a target Boolean function. Plot where a gate works for every input pattern, inspect its simulated charge states, and compare its critical temperature across the same material parameters.
@@ -8,7 +10,7 @@ The explorer is part of the [Munich Nanotech Toolkit](https://www.cda.cit.tum.de
 
 ## Start with your task
 
-Follow the {doc}`installation instructions <installation>` to launch the desktop app.
+Install the desktop app from PyPI with `uv tool install mnt-ode`, then launch it with `mnt-ode`. See {doc}`installation` for platform requirements and other ways to run it.
 
 ::::{container} task-grid
 

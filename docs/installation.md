@@ -9,11 +9,24 @@ The explorer runs in a graphical desktop session. Use standard CPython 3.11–3.
 | macOS            | Arm64 (Apple Silicon) | macOS 14 or newer                                          |
 | Windows          | x86-64                | x86-64 Python, including under emulation on Windows on Arm |
 
-The available PyQt6 and `mnt.pyfiction` wheels determine platform support. On Windows on Arm, explicitly select [x86-64 Python](https://docs.astral.sh/uv/concepts/python-versions/#requesting-a-version) with `--python cpython-3.14-windows-x86_64` when running the commands below.
+The available PyQt6 and `mnt.pyfiction` wheels determine platform support. On Windows on Arm, explicitly select [x86-64 Python](https://docs.astral.sh/uv/concepts/python-versions/#requesting-a-version) with `--python cpython-3.14-windows-x86_64` when using uv to install or run the explorer. For pip, create the virtual environment with x86-64 Python.
+
+## Install from PyPI
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then install the [published release](https://pypi.org/project/mnt-ode/) and launch the explorer.
+
+```sh
+uv tool install mnt-ode
+mnt-ode
+```
+
+For a one-time run, use `uvx mnt-ode`. If you already have an active Python virtual environment, you can install the same package with `python -m pip install mnt-ode` and launch it with `mnt-ode`.
+
+Download the [example OR layout](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd) to follow the walkthrough with the installed application.
 
 ## Run from a checkout
 
-Install [Git](https://git-scm.com/install/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run these commands from a terminal in your desktop session.
+Install [Git](https://git-scm.com/install/) and uv. Run these commands from a terminal in your desktop session.
 
 ```sh
 git clone https://github.com/cda-tum/mnt-opdom-explorer.git
@@ -22,16 +35,6 @@ uv run --locked --no-dev mnt-ode
 ```
 
 The lockfile pins the dependencies used by the checkout. The repository also includes the OR gate used in the [first simulation](guide.md).
-
-## Run a published release
-
-When a release is available on [PyPI](https://pypi.org/project/mnt-ode/), run it without a checkout.
-
-```sh
-uvx --from mnt-ode mnt-ode
-```
-
-Download the [example OR layout](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd) to follow the walkthrough with the installed application.
 
 ## Troubleshooting
 

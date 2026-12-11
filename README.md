@@ -1,5 +1,6 @@
 ![OS](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square)
 [![License](https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md)
+[![PyPI](https://img.shields.io/pypi/v/mnt-ode?logo=pypi&style=flat-square)](https://pypi.org/project/mnt-ode/)
 [![Paper](https://img.shields.io/badge/IEEE%20NANO-Operational%20Domain%20Explorer-blue?style=flat-square)](https://doi.org/10.1109/NANO63165.2025.11113672)
 [![CI](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?branch=main&style=flat-square&logo=github&label=CI)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml)
 [![CD](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/cd.yml?style=flat-square&logo=github&label=CD)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/cd.yml)
@@ -23,18 +24,17 @@ The Operational Domain Explorer is a desktop application for answering that ques
 
 <p align="center">
   <a href="https://mnt-opdom-explorer.readthedocs.io/en/latest/">
-    <img src="https://img.shields.io/badge/Documentation-blue?style=for-the-badge&logo=readthedocs" alt="Documentation">
+    <img src="https://img.shields.io/badge/Documentation-blue?style=for-the-badge&logo=readthedocs" width="30%" alt="Documentation">
   </a>
 </p>
 
 ## Start with your task
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from a desktop session with a supported [Python and platform](https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html).
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then install the explorer from PyPI and launch it in a desktop session with a supported [Python and platform](https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html).
 
 ```sh
-git clone https://github.com/cda-tum/mnt-opdom-explorer.git
-cd mnt-opdom-explorer
-uv run --locked --no-dev mnt-ode
+uv tool install mnt-ode
+mnt-ode
 ```
 
 | Task                           | Start here                                                                                                                                                                                                                |
@@ -48,7 +48,7 @@ uv run --locked --no-dev mnt-ode
 
 ## Getting Started
 
-1. Select **Browse Files** and open [`test/resources/or_gate.sqd`](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/test/resources/or_gate.sqd) from the checkout.
+1. Download the [example OR gate layout](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd), then open it with **Browse Files**.
 2. Select **OR**, **QuickExact**, and **Grid Search**. Keep the dielectric constant on X, the Thomas–Fermi screening length on Y, and **None** on Z. Set both step sizes to 0.5.
 3. Select **Run Operational Domain Simulation**. Click a point in the finished plot, then move the input slider below the layout to see which charge configurations produce the expected output.
 
