@@ -6,12 +6,9 @@ import csv
 import io
 import logging
 import tempfile
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, TypeAlias, cast
-
-import matplotlib.colors as mcolors
-import numpy as np
-from matplotlib.figure import Figure
 
 from mnt.pyfiction import (
     critical_temperature_domain,
@@ -25,7 +22,9 @@ from ..models import OperationalDomainPlotOptions, OperationalDomainResultModel,
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    import numpy as np
     from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
     from mpl_toolkits.mplot3d.axis3d import Axis
 
     NpFloatArray: TypeAlias = np.ndarray[Any, np.dtype[np.float64]]
@@ -99,6 +98,8 @@ class OperationalDomainPlottingService:
         Raises:
             PlottingError: If the CSV cannot be parsed or the requested axes cannot be plotted.
         """
+        import numpy as np  # noqa: PLC0415 - A domain worker only needs the native CSV writer.
+
         try:
             columns = OperationalDomainPlottingService._COLUMN_MAP
             x, y = columns[plot_options.x_param], columns[plot_options.y_param]
@@ -107,12 +108,11 @@ class OperationalDomainPlottingService:
             if z is not None:
                 requested.append(z)
             with (
-                io.StringIO(source.decode("utf-8-sig"), newline="")
+                io.TextIOWrapper(io.BytesIO(source), encoding="utf-8-sig", newline="")
                 if isinstance(source, bytes)
                 else source.open(encoding="utf-8-sig", newline="")
             ) as stream:
-                rows = csv.reader(stream)
-                header = next(rows, [])
+                header = next(csv.reader(stream), [])
                 if not header:
                     msg = "No columns to parse"
                     raise PlottingError(msg)  # noqa: TRY301
@@ -124,10 +124,17 @@ class OperationalDomainPlottingService:
                 if has_temperature:
                     requested.append("critical temperature")
                 indices = [header.index(name) for name in requested]
-                values = np.fromiter((float(row[i]) for row in rows if row for i in indices), dtype=float)
-            data = values.reshape(-1, len(requested)).T
+                first = next((line for line in stream if line.strip()), None)
+                data = (
+                    np.loadtxt(
+                        chain((first,), stream), delimiter=",", usecols=indices, ndmin=2, comments=None, quotechar='"'
+                    ).T
+                    if first is not None
+                    else np.empty((len(indices), 0))
+                )
             operational = data[2] == 1
-            non_operational = data[2] == 0
+            show_non_operational = plot_options.include_non_operational and (z is None or has_temperature)
+            non_operational = data[2] == 0 if show_non_operational else slice(0, 0)
             figure = OperationalDomainPlottingService._generate_plot_figure(
                 data[0, operational],
                 data[1, operational],
@@ -160,11 +167,14 @@ class OperationalDomainPlottingService:
         Returns:
             An ndarray of RGB colors for each data point.
         """
-        y_range = np.ptp(np.abs(y_values))
-        z_range = np.ptp(np.abs(z_values))
+        import matplotlib.colors as mcolors  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415
 
-        y_normalized = (np.abs(y_values) - np.abs(y_values).min()) / y_range if y_range > 0 else np.zeros_like(y_values)
-        z_normalized = (np.abs(z_values) - np.abs(z_values).min()) / z_range if z_range > 0 else np.zeros_like(z_values)
+        y_values, z_values = np.abs(y_values), np.abs(z_values)
+        y_range, z_range = np.ptp(y_values), np.ptp(z_values)
+
+        y_normalized = (y_values - y_values.min()) / y_range if y_range > 0 else np.zeros_like(y_values)
+        z_normalized = (z_values - z_values.min()) / z_range if z_range > 0 else np.zeros_like(z_values)
 
         try:
             color_start = np.array(mcolors.to_rgb(options.three_d_color_start))
@@ -204,6 +214,9 @@ class OperationalDomainPlottingService:
         Returns:
             The Matplotlib figure.
         """
+        import numpy as np  # noqa: PLC0415
+        from matplotlib.figure import Figure  # noqa: PLC0415
+
         bg_color = plot_options.background_color
         axes_color = plot_options.axes_color
         label_color = plot_options.label_color
@@ -216,10 +229,6 @@ class OperationalDomainPlottingService:
             ax = ax_3d
             if plot_options.z_range:
                 ax_3d.set_zlim(*plot_options.z_range)
-            if plot_options.x_range:
-                ax.set_xticks(np.linspace(plot_options.x_range[0], plot_options.x_range[1], 6))
-            if plot_options.y_range:
-                ax.set_yticks(np.linspace(plot_options.y_range[0], plot_options.y_range[1], 6))
             if plot_options.z_range:
                 ax_3d.get_zaxis().set_ticks(np.linspace(plot_options.z_range[0], plot_options.z_range[1], 6))
             if plot_options.z_param is not None:
@@ -233,28 +242,23 @@ class OperationalDomainPlottingService:
         else:
             ax_3d = None
             ax = fig.add_subplot(111, facecolor=bg_color)
-            if plot_options.x_range:
-                ax.set_xticks(np.linspace(plot_options.x_range[0], plot_options.x_range[1], 6))
-            if plot_options.y_range:
-                ax.set_yticks(np.linspace(plot_options.y_range[0], plot_options.y_range[1], 6))
 
         if plot_options.x_range:
-            ax.set_xlim(plot_options.x_range[0], plot_options.x_range[1])
+            ax.set_xticks(np.linspace(*plot_options.x_range, 6))
+            ax.set_xlim(*plot_options.x_range)
         if plot_options.y_range:
-            ax.set_ylim(plot_options.y_range[0], plot_options.y_range[1])
+            ax.set_yticks(np.linspace(*plot_options.y_range, 6))
+            ax.set_ylim(*plot_options.y_range)
 
         # Set axes (spines and ticks) color
         for spine in ax.spines.values():
             spine.set_color(axes_color)
         ax.tick_params(colors=axes_color, which="both")
-        ax.xaxis.label.set_color(label_color)
-        ax.yaxis.label.set_color(label_color)
         if ax_3d is not None:
             # Axes3D replaces the inherited X and Y axis attributes with 3D axes.
             z_axis = ax_3d.get_zaxis()
             for axis in (cast("Axis", ax_3d.xaxis), cast("Axis", ax_3d.yaxis), z_axis):
                 axis.line.set_color(axes_color)
-            z_axis.label.set_color(label_color)
 
         # Set axis labels
         ax.set_xlabel(

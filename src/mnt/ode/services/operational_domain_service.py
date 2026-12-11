@@ -74,59 +74,40 @@ class OperationalDomainService:
         gate_func_settings = settings.gate_function
 
         try:
-            # 1. Configure Simulation Parameters
             sim_params = sidb_simulation_parameters()
             sim_params.base = 2
             sim_params.epsilon_r = phys_sim_settings.epsilon_r
             sim_params.mu_minus = phys_sim_settings.mu_minus
             sim_params.lambda_tf = phys_sim_settings.lambda_tf
 
-            # 2. Configure BDL Input Parameters
             bdl_input_params = input_iterator_params(lyt, gate_func_settings.input_signal_encoding)
 
-            # 3. Configure Operationality Parameters
             is_op_params = is_operational_params()
             is_op_params.input_bdl_iterator_params = bdl_input_params
-            is_op_params.op_condition = SettingsToSymbols.OP_CONDITION_MAP.get(op_dom_settings.operational_condition)
+            is_op_params.op_condition = SettingsToSymbols.OP_CONDITION_MAP[op_dom_settings.operational_condition]
             is_op_params.simulation_parameters = sim_params
-            is_op_params.sim_engine = SettingsToSymbols.ENGINE_MAP.get(phys_sim_settings.engine)
+            is_op_params.sim_engine = SettingsToSymbols.ENGINE_MAP[phys_sim_settings.engine]
 
-            if is_op_params.op_condition is None:
-                msg = f"Invalid operational condition: {op_dom_settings.operational_condition}"
-                raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
-            if is_op_params.sim_engine is None:
-                msg = f"Invalid simulation engine: {phys_sim_settings.engine}"
-                raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
-
-            # 4. Configure Operational Domain Parameters
             op_domain_params = operational_domain_params()
             op_domain_params.operational_params = is_op_params
 
-            # 5. Configure Sweep Dimensions
             sweep_dimensions: list[operational_domain_value_range] = []
             for sweep_model in [op_dom_settings.x_sweep, op_dom_settings.y_sweep, op_dom_settings.z_sweep]:
-                if sweep_model.dimension != SweepDimension.NONE:
-                    fiction_dim = SettingsToSymbols.SWEEP_DIM_MAP.get(sweep_model.dimension)
-                    if fiction_dim is None:
-                        msg = f"Invalid sweep dimension: {sweep_model.dimension}"
-                        raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
+                if sweep_model.dimension == SweepDimension.NONE:
+                    continue
+                dim_range = operational_domain_value_range(SettingsToSymbols.SWEEP_DIM_MAP[sweep_model.dimension])
+                dim_range.min = sweep_model.parameter_range.min_val
+                dim_range.max = sweep_model.parameter_range.max_val
+                dim_range.step = sweep_model.parameter_range.step_size
+                sweep_dimensions.append(dim_range)
 
-                    dim_range = operational_domain_value_range(fiction_dim)
-                    dim_range.min = sweep_model.parameter_range.min_val
-                    dim_range.max = sweep_model.parameter_range.max_val
-                    dim_range.step = sweep_model.parameter_range.step_size
-                    sweep_dimensions.append(dim_range)
-
-            if not sweep_dimensions or len(sweep_dimensions) > 3:
-                msg = f"Invalid number of sweep dimensions: {len(sweep_dimensions)}. Must be 1, 2, or 3."
-                raise OperationalDomainError(msg)  # noqa: TRY301 - Raising here is clear
-
+            if not sweep_dimensions:
+                msg = "Invalid number of sweep dimensions: 0. Must be 1, 2, or 3."
+                raise OperationalDomainError(msg)  # noqa: TRY301
             op_domain_params.sweep_dimensions = sweep_dimensions
 
-            # 6. Get Target Boolean Function (Truth Table)
             target_tts = gate_specification(lyt, gate_func_settings.boolean_function)
 
-            # 7. Select and Run Algorithm
             # Assignment to the settings model can supply an unvalidated algorithm name.
             algo: str = op_dom_settings.algorithm
             random_samples = op_dom_settings.random_samples
@@ -156,14 +137,15 @@ class OperationalDomainService:
                 raise OperationalDomainError(msg)  # noqa: TRY301
             op_domain_result = search(lyt, target_tts, *samples, op_domain_params, op_domain_stats)
 
-            msg = (
-                f"Operational domain calculation completed: "
-                f"{op_domain_stats.num_evaluated_parameter_combinations} parameter combinations evaluated, "
-                f"{op_domain_stats.num_simulator_invocations} simulation engine calls."
+            logger.info(
+                "Evaluated %d parameter combinations with %d simulation engine calls.",
+                op_domain_stats.num_evaluated_parameter_combinations,
+                op_domain_stats.num_simulator_invocations,
             )
-            logger.info(msg)
             result = OperationalDomainResultModel(op_domain=op_domain_result)
 
+        except OperationalDomainError:
+            raise
         except Exception as e:
             logger.exception("Error during operational domain calculation.")
             msg = f"Operational domain calculation failed: {e}"

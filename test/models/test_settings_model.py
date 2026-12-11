@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -18,7 +20,13 @@ from mnt.ode.models import (
 )
 
 
-# Test ParameterRangeModel
+@pytest.mark.parametrize(("field", "value"), [("min_val", math.nan), ("max_val", math.inf), ("step_size", math.inf)])
+def test_finite_sweeps(field: str, value: float) -> None:
+    """Keep nonfinite settings out of native grid enumeration."""
+    with pytest.raises(ValidationError, match="finite number"):
+        ParameterRangeModel.model_validate({field: value})
+
+
 def test_parameter_range_defaults() -> None:
     """Test default values for ParameterRangeModel."""
     model = ParameterRangeModel()

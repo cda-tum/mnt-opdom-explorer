@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import concurrent.futures
 import logging
 from typing import TYPE_CHECKING
 
@@ -30,7 +29,6 @@ from ..models import (
     LayoutModel,
     OperationalCondition,
     SettingsToSymbols,
-    SiDBLayoutType,
     SimulationEngine,
     SimulationPointResultType,
     SimulationSweepPointType,
@@ -61,8 +59,6 @@ class SimulationService:
         progress_callback: Callable[[int, str], None] | None = None,
     ) -> SinglePointResult:
         """Runs simulations for all input patterns at a single parameter point.
-
-        This method is synchronous and designed to be run in a background thread.
 
         Args:
             layout_model: The layout model containing the base SiDB layout.
@@ -97,92 +93,51 @@ class SimulationService:
         except ValueError as exc:
             raise SimulationError(str(exc)) from exc
 
-        # 1. Configure Simulation Parameters
-        engine_choice = settings.physical_simulation.engine
+        physical = settings.physical_simulation
+        engine_choice = physical.engine
         sim_params = sidb_simulation_parameters()
         sim_params.base = 2 if engine_choice == SimulationEngine.QUICKSIM else 3
-        sim_params.epsilon_r = settings.physical_simulation.epsilon_r
-        sim_params.lambda_tf = settings.physical_simulation.lambda_tf
-        sim_params.mu_minus = settings.physical_simulation.mu_minus
-        sim_params.epsilon_r = parameter_point.get(SweepDimension.EPSILON_R, sim_params.epsilon_r)
-        sim_params.lambda_tf = parameter_point.get(SweepDimension.LAMBDA_TF, sim_params.lambda_tf)
-        sim_params.mu_minus = parameter_point.get(SweepDimension.MU_MINUS, sim_params.mu_minus)
-        logger.debug("Simulation parameters configured: %s", sim_params)
+        sim_params.epsilon_r = parameter_point.get(SweepDimension.EPSILON_R, physical.epsilon_r)
+        sim_params.lambda_tf = parameter_point.get(SweepDimension.LAMBDA_TF, physical.lambda_tf)
+        sim_params.mu_minus = parameter_point.get(SweepDimension.MU_MINUS, physical.mu_minus)
 
-        # 2. Check for Positive Charges
         positive_charges = can_positive_charges_occur(layout_model.sidb_layout, sim_params)
         if positive_charges:
             logger.warning("Positive charges may occur for parameter point: %s", parameter_point)
 
-        # Instantiate iterator to get num_input_pairs.
-        iterator_instance = bdl_iterator_type(layout_model.sidb_layout, bdl_params)
-        num_input_patterns = 2 ** iterator_instance.num_input_pairs()
-        logger.info("BDL iterator created with %d input patterns.", num_input_patterns)
-
-        # 4. Configure Simulation Engine
-        engine_func: (
-            Callable[
-                [
-                    SiDBLayoutType,
-                    quickexact_params | quicksim_params | sidb_simulation_parameters,
-                ],
-                SimulationPointResultType,
-            ]
-            | None
-        ) = None
-        engine_params: quickexact_params | quicksim_params | sidb_simulation_parameters | None = None
+        iterator = bdl_iterator_type(layout_model.sidb_layout, bdl_params)
+        num_input_patterns = 2 ** iterator.num_input_pairs()
 
         if engine_choice == SimulationEngine.QUICKEXACT:
             engine_params = quickexact_params()
             engine_params.simulation_parameters = sim_params
             engine_params.base_number_detection = automatic_base_number_detection.ON
             engine_func = quickexact
-            logger.debug("Using QuickExact engine.")
         elif engine_choice == SimulationEngine.EXGS:
             engine_params = sim_params
             engine_func = exhaustive_ground_state_simulation
-            logger.debug("Using ExGS engine.")
         elif engine_choice == SimulationEngine.QUICKSIM:
             engine_params = quicksim_params()
             engine_params.simulation_parameters = sim_params
             engine_func = quicksim
-            logger.debug("Using QuickSim engine.")
-
-        if engine_func is None:
-            msg = "Simulation engine function not assigned."
-            raise SimulationError(msg)
-        if engine_params is None:
-            msg = "Simulation engine parameters not assigned."
+        else:
+            msg = f"Unsupported simulation engine: {engine_choice}"
             raise SimulationError(msg)
 
-        # 5. Run Simulation Loop
         simulation_results: dict[int, SimulationPointResultType | None] = {}
-
-        def _simulate_single_pattern(pattern_idx: int) -> SimulationPointResultType | None:
+        for index in range(num_input_patterns):
             try:
-                bdl_iter = bdl_iterator_type(layout_model.sidb_layout, bdl_params)[pattern_idx]
-                current_layout = bdl_iter.get_layout()
-                sim_result: SimulationPointResultType = engine_func(current_layout, engine_params)
+                simulation_results[index] = engine_func(iterator[index].get_layout(), engine_params)
             except Exception:
-                logger.exception("Simulation failed for input pattern %d at point %s", pattern_idx, parameter_point)
-                return None
-            logger.debug("Simulation successful for input pattern %d.", pattern_idx)
-            return sim_result
+                logger.exception("Simulation failed for input pattern %d at point %s", index, parameter_point)
+                simulation_results[index] = None
+            if progress_callback:
+                completed = index + 1
+                progress_callback(
+                    100 * completed // num_input_patterns,
+                    f"Simulating input pattern {completed}/{num_input_patterns}...",
+                )
 
-        if num_input_patterns > 0:
-            with concurrent.futures.ThreadPoolExecutor() as executor:
-                futures = {executor.submit(_simulate_single_pattern, i): i for i in range(num_input_patterns)}
-                for completed, future in enumerate(concurrent.futures.as_completed(futures), start=1):
-                    simulation_results[futures[future]] = future.result()
-                    if progress_callback:
-                        progress_percent = int((completed / num_input_patterns) * 100)
-                        progress_callback(
-                            progress_percent, f"Simulating input pattern {completed}/{num_input_patterns}..."
-                        )
-        elif progress_callback:  # Handle case with 0 input patterns for progress
-            progress_callback(100, "No input patterns to simulate.")
-
-        # 6. Track Operational Input Patterns
         is_op_params = is_operational_params()
         is_op_params.input_bdl_iterator_params = bdl_params
         is_op_params.op_condition = SettingsToSymbols.OP_CONDITION_MAP[
@@ -206,7 +161,6 @@ class SimulationService:
 
         logger.info("Finished all simulations for parameter point: %s", parameter_point)
 
-        # 6. Return Results
         return SinglePointResult(
             parameter_point=parameter_point,
             results=simulation_results,

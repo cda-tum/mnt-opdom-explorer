@@ -56,6 +56,15 @@ def test_csv_status_and_axes(result: OperationalDomainResultModel, tmp_path: Pat
     np.testing.assert_equal(non_operational.get_xydata(), [[5.0, 4.0]])
 
 
+def test_csv_with_extra_quoted_column_and_blank_lines() -> None:
+    """Select numeric columns by name in UTF-8 exports with optional metadata."""
+    data = (
+        '\ufeffnote,operational status,lambda_tf,epsilon_r\r\n\r\n"exported, locally",1,"2.75",3.25\r\n\r\n'
+    ).encode()
+    figure = OperationalDomainPlottingService.plot_csv(data, OperationalDomainPlotOptions())
+    np.testing.assert_equal(figure.axes[0].lines[0].get_xydata(), [[3.25, 2.75]])
+
+
 def test_plot_in_process_result(result: OperationalDomainResultModel) -> None:
     """Direct service callers receive the same operational data as the process path."""
     fig = OperationalDomainPlottingService.plot_operational_domain(result, OperationalDomainPlotOptions())
