@@ -30,10 +30,10 @@ The Operational Domain Explorer is a desktop application for answering that ques
 
 ## Start with your task
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then install the explorer from PyPI and launch it in a desktop session with a supported [Python and platform](https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html).
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) and an active virtual environment, install and launch the explorer in a desktop session. See the [installation guide](https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html) for supported platforms.
 
 ```sh
-uv tool install mnt-ode
+uv pip install mnt-ode
 mnt-ode
 ```
 

@@ -94,7 +94,7 @@ class Welcome(QWidget):
         # Icon
         self.icon_label = QLabel(self)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        upload_icon = self._icon_loader.load_file_upload_icon()
+        upload_icon = self._icon_loader.load_icon("file-upload")
         self.icon_label.setPixmap(upload_icon.pixmap(ICON_SIZE_LARGE, ICON_SIZE_LARGE))
         drop_layout.addWidget(self.icon_label)
 
@@ -116,7 +116,7 @@ class Welcome(QWidget):
 
         # Browse Button
         self.browse_button = QPushButton(self)
-        browse_icon = self._icon_loader.load_folder_open_icon()
+        browse_icon = self._icon_loader.load_icon("folder-open")
         self.browse_button.setIcon(browse_icon)
         self.browse_button.setText("Browse Files...")
         self.browse_button.clicked.connect(self.open_file_dialog)

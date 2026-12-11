@@ -2,84 +2,38 @@
 
 from __future__ import annotations
 
-import contextlib
+import ctypes
 import logging
 import sys
+from importlib.metadata import version
 from typing import TYPE_CHECKING
 
 from PyQt6.QtWidgets import QApplication
 
 from mnt.ode.container import ServiceContainer
-from mnt.ode.utils import (
-    IconLoader,
-    get_app_display_name,
-    get_organization_domain,
-    get_organization_name,
-    get_package_metadata,
-)
+from mnt.ode.utils.metadata import APP_DISPLAY_NAME, ORGANIZATION_DOMAIN, ORGANIZATION_NAME
 from mnt.ode.views import MainWindow
 
 if TYPE_CHECKING:
-    from PyQt6.QtGui import QIcon
+    from mnt.ode.utils import IconLoader
 
-# Define logger at module level for setup_logging
-module_logger = logging.getLogger(__name__)
-
-
-def setup_logging() -> None:
-    """Configures basic logging for the application."""
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        handlers=[
-            logging.StreamHandler(sys.stdout),
-            # TODO(marcel): Add a FileHandler later if desired
-        ],
-    )
-    # Use the module-level logger here
-    module_logger.info("Logging configured.")
+logger = logging.getLogger(__name__)
 
 
-def set_platform_specifics(app: QApplication, icon_loader: IconLoader, logger: logging.Logger) -> QIcon | None:
-    """Applies platform-specific settings like icons and AppUserModelID.
-
-    Args:
-        app: The QApplication instance.
-        icon_loader: The IconLoader instance.
-        logger: The logger instance to use.
-
-    Returns:
-        The loaded application QIcon, or None if loading failed.
-    """
-    app_icon: QIcon | None = None
+def set_platform_specifics(app: QApplication, icon_loader: IconLoader) -> None:
+    """Set the application icon and window manager identity."""
     try:
-        app_icon_path = icon_loader.load_mnt_app_icon_path()
-        app_icon = IconLoader.svg_to_icon(app_icon_path)
-        app.setWindowIcon(app_icon)
-        logger.info("Application icon set.")
+        app.setWindowIcon(icon_loader.svg_to_icon(icon_loader.load_mnt_app_icon_path()))
     except (FileNotFoundError, RuntimeError):
-        logger.exception("Failed to load or set application icon.")
-        app_icon = None
+        logger.exception("Failed to load the application icon.")
 
     if sys.platform == "win32":
         try:
-            import ctypes  # noqa: PLC0415
-
-            app_id = "cda-tum.mnt-ode.1.0"
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
-            logger.info("Windows AppUserModelID set.")
-        except ImportError:
-            logger.warning("Could not import ctypes, skipping AppUserModelID setup.")
-        except Exception:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("cda-tum.mnt-ode.1.0")
+        except OSError:
             logger.exception("Failed to set Windows AppUserModelID.")
     elif sys.platform == "linux":
-        # For Linux (especially KDE), set the desktop file name
-        # This makes the WM associate window with the desktop entry
-        # Some older Qt versions might not have setDesktopFileName
-        with contextlib.suppress(AttributeError):
-            app.setDesktopFileName("mnt-opdom-explorer")
-
-    return app_icon
+        app.setDesktopFileName("mnt-opdom-explorer")
 
 
 def run_app() -> int:
@@ -88,23 +42,17 @@ def run_app() -> int:
     Returns:
         The exit code of the application.
     """
-    setup_logging()
-    logger = logging.getLogger(__name__)
-    logger.info("Starting Operational Domain Explorer...")
-
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", stream=sys.stdout
+    )
     app = QApplication(sys.argv)
-
-    # Get package metadata
-    metadata = get_package_metadata()
-
-    # Set application metadata for proper display in About dialog and system
-    app.setApplicationName(get_app_display_name())
-    app.setApplicationVersion(metadata["version"])
-    app.setOrganizationName(get_organization_name())
-    app.setOrganizationDomain(get_organization_domain())
+    app.setApplicationName(APP_DISPLAY_NAME)
+    app.setApplicationVersion(version("mnt-ode"))
+    app.setOrganizationName(ORGANIZATION_NAME)
+    app.setOrganizationDomain(ORGANIZATION_DOMAIN)
 
     container = ServiceContainer()
-    set_platform_specifics(app, container.icon_loader, logger)
+    set_platform_specifics(app, container.icon_loader)
     main_view_model = container.create_main_window_viewmodel()
     app.aboutToQuit.connect(main_view_model.shutdown)
     main_window = MainWindow(view_model=main_view_model)

@@ -32,12 +32,12 @@ def test_navigation_interrupts_active_native_sweep(qtbot: QtBot, action: str) ->
     # Waiting on that signal excludes interpreter startup from the responsiveness check.
     settings = vm.settings_vm
     settings.set_boolean_function("OR")
-    settings.set_x_sweep_min(1.0)
-    settings.set_x_sweep_max(4.65)
-    settings.set_x_sweep_step(0.01)
-    settings.set_y_sweep_min(1.0)
-    settings.set_y_sweep_max(4.65)
-    settings.set_y_sweep_step(0.01)
+    settings.set_sweep_field("x", "min_val", 1.0)
+    settings.set_sweep_field("x", "max_val", 4.65)
+    settings.set_sweep_field("x", "step_size", 0.01)
+    settings.set_sweep_field("y", "min_val", 1.0)
+    settings.set_sweep_field("y", "max_val", 4.65)
+    settings.set_sweep_field("y", "step_size", 0.01)
 
     with (
         qtbot.waitSignal(

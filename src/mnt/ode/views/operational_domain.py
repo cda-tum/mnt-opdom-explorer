@@ -71,7 +71,7 @@ class OperationalDomainView(QWidget):
         self._layout.setSpacing(0)
 
         # --- Header ---
-        header_widget = SectionHeaderWidget(self._icon_loader.load_chart_icon(), "Operational Domain")
+        header_widget = SectionHeaderWidget(self._icon_loader.load_icon("chart-scatter-plot"), "Operational Domain")
         self._layout.addWidget(header_widget)
 
         # Top spacer for vertical centering
@@ -89,7 +89,7 @@ class OperationalDomainView(QWidget):
         self._rerun_button = QPushButton("Run Another Simulation", self)
         self._rerun_button.setEnabled(False)
         self._rerun_button.setObjectName("runButton")
-        self._rerun_button.setIcon(self._icon_loader.load_refresh_icon())
+        self._rerun_button.setIcon(self._icon_loader.load_icon("refresh"))
         self._rerun_button.setMinimumHeight(40)
         self._rerun_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._layout.addWidget(self._rerun_button, alignment=Qt.AlignmentFlag.AlignBottom)

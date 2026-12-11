@@ -141,7 +141,8 @@ class SettingsViewModel(QObject):
             case "z":
                 self._settings.operational_domain.z_sweep = sweep_model
 
-    def _set_sweep_parameter(self, axis: Literal["x", "y", "z"], param_value: str) -> None:
+    def set_sweep_parameter(self, axis: Literal["x", "y", "z"], param_value: str) -> None:
+        """Select a physical dimension for one axis of the sweep."""
         try:
             dimension = SweepDimension(param_value)
         except ValueError:
@@ -162,13 +163,13 @@ class SettingsViewModel(QObject):
                 sweep.parameter_range.scale = AxisScale.LINEAR
         self._emit_settings_changed()
 
-    def _set_sweep_field(
+    def set_sweep_field(
         self,
         axis: Literal["x", "y", "z"],
         field: Literal["min_val", "max_val", "step_size", "scale"],
-        *,
-        value: float | bool,
+        value: float | bool,  # noqa: FBT001 - The connected Qt signals pass their value positionally.
     ) -> None:
+        """Update a range or scale, publishing only validated changes."""
         sweep = self._get_sweep_model(axis).model_copy(deep=True)
         if sweep.dimension == SweepDimension.NONE:
             return
@@ -193,81 +194,6 @@ class SettingsViewModel(QObject):
             return
         self._set_sweep_model(axis, validated)
         self._emit_settings_changed()
-
-    @pyqtSlot(str)
-    def set_x_sweep_parameter(self, param_value: str) -> None:
-        """Set the X sweep parameter."""
-        self._set_sweep_parameter("x", param_value)
-
-    @pyqtSlot(float)
-    def set_x_sweep_min(self, value: float) -> None:
-        """Set the X sweep minimum value."""
-        self._set_sweep_field("x", "min_val", value=value)
-
-    @pyqtSlot(float)
-    def set_x_sweep_max(self, value: float) -> None:
-        """Set the X sweep maximum value."""
-        self._set_sweep_field("x", "max_val", value=value)
-
-    @pyqtSlot(float)
-    def set_x_sweep_step(self, value: float) -> None:
-        """Set the X sweep step size."""
-        self._set_sweep_field("x", "step_size", value=value)
-
-    @pyqtSlot(bool)
-    def set_x_sweep_log_scale(self, value: bool) -> None:  # noqa: FBT001
-        """Set whether the X sweep uses logarithmic scale."""
-        self._set_sweep_field("x", "scale", value=value)
-
-    @pyqtSlot(str)
-    def set_y_sweep_parameter(self, param_value: str) -> None:
-        """Set the Y sweep parameter."""
-        self._set_sweep_parameter("y", param_value)
-
-    @pyqtSlot(float)
-    def set_y_sweep_min(self, value: float) -> None:
-        """Set the Y sweep minimum value."""
-        self._set_sweep_field("y", "min_val", value=value)
-
-    @pyqtSlot(float)
-    def set_y_sweep_max(self, value: float) -> None:
-        """Set the Y sweep maximum value."""
-        self._set_sweep_field("y", "max_val", value=value)
-
-    @pyqtSlot(float)
-    def set_y_sweep_step(self, value: float) -> None:
-        """Set the Y sweep step size."""
-        self._set_sweep_field("y", "step_size", value=value)
-
-    @pyqtSlot(bool)
-    def set_y_sweep_log_scale(self, value: bool) -> None:  # noqa: FBT001
-        """Set whether the Y sweep uses logarithmic scale."""
-        self._set_sweep_field("y", "scale", value=value)
-
-    @pyqtSlot(str)
-    def set_z_sweep_parameter(self, param_value: str) -> None:
-        """Set the Z sweep parameter."""
-        self._set_sweep_parameter("z", param_value)
-
-    @pyqtSlot(float)
-    def set_z_sweep_min(self, value: float) -> None:
-        """Set the Z sweep minimum value."""
-        self._set_sweep_field("z", "min_val", value=value)
-
-    @pyqtSlot(float)
-    def set_z_sweep_max(self, value: float) -> None:
-        """Set the Z sweep maximum value."""
-        self._set_sweep_field("z", "max_val", value=value)
-
-    @pyqtSlot(float)
-    def set_z_sweep_step(self, value: float) -> None:
-        """Set the Z sweep step size."""
-        self._set_sweep_field("z", "step_size", value=value)
-
-    @pyqtSlot(bool)
-    def set_z_sweep_log_scale(self, value: bool) -> None:  # noqa: FBT001
-        """Set whether the Z sweep uses logarithmic scale."""
-        self._set_sweep_field("z", "scale", value=value)
 
     @pyqtSlot()
     def request_run_simulation(self) -> None:

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, Literal
 
 from PyQt6.QtCore import QSignalBlocker, pyqtSlot
 from PyQt6.QtGui import QStandardItemModel
@@ -127,7 +128,7 @@ class Settings(QWidget):
         )
 
         # --- Header ---
-        header_widget = SectionHeaderWidget(self._icon_loader.load_settings_icon(), "Settings")
+        header_widget = SectionHeaderWidget(self._icon_loader.load_icon("cog"), "Settings")
         outer_layout.addWidget(header_widget)
 
         # --- Scroll Area ---
@@ -153,7 +154,7 @@ class Settings(QWidget):
 
         self.run_button = QPushButton("Run Operational Domain Simulation")
         self.run_button.setObjectName("runButton")
-        self.run_button.setIcon(self._icon_loader.load_play_icon())
+        self.run_button.setIcon(self._icon_loader.load_icon("play"))
         self.run_button.setMinimumHeight(RUN_BUTTON_MIN_HEIGHT)
         self.run_button.clicked.connect(self._vm.request_run_simulation)
         outer_layout.addWidget(self.run_button)
@@ -167,7 +168,7 @@ class Settings(QWidget):
         Returns:
             IconGroupBoxWidget: The group box containing all physical simulation settings.
         """
-        group_box = IconGroupBoxWidget("Physical Simulation", self._icon_loader.load_atom_icon())
+        group_box = IconGroupBoxWidget("Physical Simulation", self._icon_loader.load_icon("atom"))
         layout = QFormLayout()
         layout.setSpacing(SETTINGS_FORM_SPACING)
 
@@ -229,7 +230,7 @@ class Settings(QWidget):
         Returns:
             IconGroupBoxWidget: The group box containing all gate function settings.
         """
-        group_box = IconGroupBoxWidget("Gate Function", self._icon_loader.load_function_icon())
+        group_box = IconGroupBoxWidget("Gate Function", self._icon_loader.load_icon("function"))
         layout = QFormLayout()
         layout.setSpacing(SETTINGS_FORM_SPACING)
 
@@ -277,7 +278,9 @@ class Settings(QWidget):
         Returns:
             IconGroupBoxWidget: The group box containing all operational domain settings.
         """
-        group_box = IconGroupBoxWidget("Operational Domain Calculation", self._icon_loader.load_chart_icon())
+        group_box = IconGroupBoxWidget(
+            "Operational Domain Calculation", self._icon_loader.load_icon("chart-scatter-plot")
+        )
         main_op_layout = QVBoxLayout()
         main_op_layout.setSpacing(SETTINGS_SECTION_SPACING)
 
@@ -461,26 +464,16 @@ class Settings(QWidget):
         self.random_samples_spinbox.valueChanged.connect(self._vm.set_random_samples)
         self.operational_condition_group.buttonClicked.connect(self._on_operational_condition_toggled)
 
-        # Connect X Sweep
-        self._x_param_combo.currentIndexChanged.connect(self._on_x_sweep_parameter_changed)
-        self._x_range_selector_widget.min_value_changed.connect(self._vm.set_x_sweep_min)
-        self._x_range_selector_widget.max_value_changed.connect(self._vm.set_x_sweep_max)
-        self._x_range_selector_widget.step_value_changed.connect(self._vm.set_x_sweep_step)
-        self._x_range_selector_widget.log_scale_toggled.connect(self._vm.set_x_sweep_log_scale)
+        self._connect_sweep("x", self._x_param_combo, self._x_range_selector_widget)
+        self._connect_sweep("y", self._y_param_combo, self._y_range_selector_widget)
+        self._connect_sweep("z", self._z_param_combo, self._z_range_selector_widget)
 
-        # Connect Y Sweep
-        self._y_param_combo.currentIndexChanged.connect(self._on_y_sweep_parameter_changed)
-        self._y_range_selector_widget.min_value_changed.connect(self._vm.set_y_sweep_min)
-        self._y_range_selector_widget.max_value_changed.connect(self._vm.set_y_sweep_max)
-        self._y_range_selector_widget.step_value_changed.connect(self._vm.set_y_sweep_step)
-        self._y_range_selector_widget.log_scale_toggled.connect(self._vm.set_y_sweep_log_scale)
-
-        # Connect Z Sweep
-        self._z_param_combo.currentIndexChanged.connect(self._on_z_sweep_parameter_changed)
-        self._z_range_selector_widget.min_value_changed.connect(self._vm.set_z_sweep_min)
-        self._z_range_selector_widget.max_value_changed.connect(self._vm.set_z_sweep_max)
-        self._z_range_selector_widget.step_value_changed.connect(self._vm.set_z_sweep_step)
-        self._z_range_selector_widget.log_scale_toggled.connect(self._vm.set_z_sweep_log_scale)
+    def _connect_sweep(self, axis: Literal["x", "y", "z"], combo: QComboBox, selector: RangeSelectorWidget) -> None:
+        combo.currentIndexChanged.connect(lambda index: self._vm.set_sweep_parameter(axis, combo.itemData(index)))
+        selector.min_value_changed.connect(partial(self._vm.set_sweep_field, axis, "min_val"))
+        selector.max_value_changed.connect(partial(self._vm.set_sweep_field, axis, "max_val"))
+        selector.step_value_changed.connect(partial(self._vm.set_sweep_field, axis, "step_size"))
+        selector.log_scale_toggled.connect(partial(self._vm.set_sweep_field, axis, "scale"))
 
     def _on_input_signal_encoding_toggled(self, button: QAbstractButton) -> None:
         """Forward the selected input-signal encoding when a radio button becomes checked."""
@@ -499,21 +492,6 @@ class Settings(QWidget):
             else OperationalCondition.REJECT_KINKS
         )
         self._vm.set_operational_condition(condition.value)
-
-    @pyqtSlot(int)
-    def _on_x_sweep_parameter_changed(self, _: int) -> None:
-        """Forward the selected X-axis sweep parameter to the ViewModel."""
-        self._vm.set_x_sweep_parameter(self._x_param_combo.currentData())
-
-    @pyqtSlot(int)
-    def _on_y_sweep_parameter_changed(self, _: int) -> None:
-        """Forward the selected Y-axis sweep parameter to the ViewModel."""
-        self._vm.set_y_sweep_parameter(self._y_param_combo.currentData())
-
-    @pyqtSlot(int)
-    def _on_z_sweep_parameter_changed(self, _: int) -> None:
-        """Forward the selected Z-axis sweep parameter to the ViewModel."""
-        self._vm.set_z_sweep_parameter(self._z_param_combo.currentData())
 
     def _apply_styles(self) -> None:
         """Applies stylesheets for a consistent look and feel using theme constants."""

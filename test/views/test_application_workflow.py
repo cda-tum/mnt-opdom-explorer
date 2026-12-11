@@ -41,10 +41,10 @@ def test_explore_or_gate(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     assert not preview.pixmap_label.pixmap().isNull()
     preview.input_slider.setValue(3)
     assert window.settings_widget.boolean_function_combo.currentText() == "OR"
-    vm.settings_vm.set_x_sweep_min(5.5)
-    vm.settings_vm.set_x_sweep_max(5.7)
-    vm.settings_vm.set_y_sweep_min(4.9)
-    vm.settings_vm.set_y_sweep_max(5.1)
+    vm.settings_vm.set_sweep_field("x", "min_val", 5.5)
+    vm.settings_vm.set_sweep_field("x", "max_val", 5.7)
+    vm.settings_vm.set_sweep_field("y", "min_val", 4.9)
+    vm.settings_vm.set_sweep_field("y", "max_val", 5.1)
 
     with qtbot.waitSignal(vm.operational_domain_vm_ready) as created:
         window.settings_widget.run_button.click()
