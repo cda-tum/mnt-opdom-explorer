@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from matplotlib import rc_context
 
 from mnt.ode.models import InputSignalEncoding, LayoutModel, LayoutVisualizationOptions
 from mnt.ode.services import LayoutVisualizationError, LayoutVisualizationService
@@ -25,18 +24,17 @@ def test_si111_input_and_charge_previews_share_pattern_labels() -> None:
         show_grid_dots=False, negative_charge_color="#123456", positive_charge_color="#345678"
     )
 
-    with rc_context({"svg.fonttype": "none"}):
-        count, selected = LayoutVisualizationService.create_layout_preview(layout, InputSignalEncoding.PRESENCE, 1)
-        missing, charged = LayoutVisualizationService.create_charge_distribution_svgs(
-            lattice, [None, charges], options=options
-        )
+    count, selected = LayoutVisualizationService.create_layout_preview(layout, InputSignalEncoding.PRESENCE, 1)
+    missing, charged = LayoutVisualizationService.create_charge_distribution_svgs(
+        lattice, [None, charges], options=options
+    )
 
     assert count == 2
     assert selected is not None
-    assert b">1</text>" in selected
+    assert b'aria-label="Input 1"' in selected
     assert missing is None
     assert charged is not None
-    assert b">1</text>" in charged
+    assert b'aria-label="Input 1"' in charged
     assert b"#123456" in charged
     assert b"#345678" in charged
 

@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from PyQt6.QtCore import QCoreApplication, QThreadPool
+from PyQt6.QtCore import QCoreApplication, QEvent, QThreadPool
 
 from mnt.ode.models import InputSignalEncoding, LayoutModel
 from mnt.ode.viewmodels.layout_preview import MAX_INPUT_INDEX, LayoutPreviewViewModel
 from mnt.ode.views.layout_visualization import LayoutVisualizationWidget
 
 if TYPE_CHECKING:
+    import pytest
     from pytestqt.qtbot import QtBot
 
 
@@ -97,3 +98,30 @@ def test_malformed_charge_svg_clears_previous_image(qtbot: QtBot) -> None:
     vm.set_layout(None)
     assert widget.pixmap_label.pixmap().isNull()
     assert not widget.input_slider.isEnabled()
+
+
+def test_preview_preserves_full_svg_across_dpi_changes(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Changing monitor scale rasterizes both ends of a wide SVG at the new resolution."""
+    vm = LayoutPreviewViewModel(Mock(), Mock(spec=QThreadPool))
+    widget = LayoutVisualizationWidget(vm)
+    qtbot.addWidget(widget)
+    widget.resize(600, 300)
+    widget.show()
+    svg = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">'
+        b'<rect width="100" height="50" fill="red"/><rect x="70" width="30" height="50" fill="blue"/></svg>'
+    )
+    vm.show_charge_layouts([svg])
+    label = widget.pixmap_label
+    size = min(label.width() // 2, label.height())
+    for ratio in (1, 1.5, 3):
+        monkeypatch.setattr(label, "devicePixelRatioF", lambda r=ratio: r)
+        with patch.object(label, "setPixmap", wraps=label.setPixmap) as paint:
+            QCoreApplication.sendEvent(label, QEvent(QEvent.Type.DevicePixelRatioChange))
+        pixmap = paint.call_args.args[0]
+        assert pixmap.devicePixelRatio() == ratio
+        assert abs(pixmap.height() - size * ratio) <= ratio
+        assert abs(pixmap.width() - 2 * size * ratio) <= 2 * ratio
+        image = pixmap.toImage()
+        assert image.pixelColor(1, image.height() // 2).name() == "#ff0000"
+        assert image.pixelColor(image.width() - 2, image.height() // 2).name() == "#0000ff"

@@ -5,8 +5,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.figure import Figure
 from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import (
     QPushButton,
@@ -29,6 +27,8 @@ if TYPE_CHECKING:
     from matplotlib.artist import Artist
     from matplotlib.axes import Axes
     from matplotlib.backend_bases import MouseEvent
+    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+    from matplotlib.figure import Figure
 
     from ..viewmodels import OperationalDomainViewModel
 
@@ -148,13 +148,15 @@ class OperationalDomainView(QWidget):
         """Handles UI updates when simulation finishes."""
         self._rerun_button.setEnabled(True)
 
-    @pyqtSlot(Figure)
+    @pyqtSlot(object)
     def _on_plot_ready(self, fig: Figure) -> None:
         """Displays the generated plot in the view and connects click events.
 
         Args:
             fig: The matplotlib Figure to display.
         """
+        from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas  # noqa: PLC0415 - Load when a plot is ready.
+
         if self._canvas is not None:
             if self._click_connection is not None:
                 self._canvas.mpl_disconnect(self._click_connection)
@@ -165,7 +167,8 @@ class OperationalDomainView(QWidget):
         # Clear any existing highlight drawn on the old plot
         self._clear_highlight_artists()
 
-        self._ax = fig.get_axes()[0] if fig.get_axes() else None  # type: ignore[operator]
+        axes = fig.get_axes()
+        self._ax = axes[0] if axes else None
         self._canvas = FigureCanvas(fig)
         self._canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._layout.insertWidget(self._layout.indexOf(self._top_spacer) + 1, self._canvas, stretch=1)

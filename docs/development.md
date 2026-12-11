@@ -1,6 +1,6 @@
 # Development
 
-The application uses PyQt6 for the desktop interface, Pydantic for settings, Matplotlib for plots, and fiction for layout parsing and SiDB simulation.
+The application uses PyQt6 for the desktop interface, Pydantic for settings, Qt SVG for layout previews, Matplotlib for operational-domain charts, and fiction for layout parsing and SiDB simulation.
 
 ## Find the code
 
@@ -16,7 +16,7 @@ The application uses PyQt6 for the desktop interface, Pydantic for settings, Mat
 
 ## Follow a simulation request
 
-1. After an SQD file opens, the main window view model connects the layout preview to the selected gate function and input encoding. The settings view model keeps sweep axes distinct and applies the relevant ranges and options.
+1. After an SQD file opens, the main window view model connects the layout preview to the selected gate function and input encoding. The renderer encodes the lattice background as a repeating SVG pattern and places each SiDB at its physical position. Qt draws the selected preview at the display’s pixel density. The settings view model keeps sweep axes distinct and applies the relevant ranges and options.
 2. When the user runs a sweep, the application gives the results view model the current layout and a settings snapshot. The simulation process starts `python -m mnt.ode.simulation_worker` with that snapshot. The worker validates the geometry and calls the selected fiction search.
 3. The worker returns domain data as CSV. A background task turns the CSV into an unmanaged Matplotlib figure. The Qt view attaches that figure to its canvas.
 4. Clicking a 2D plot snaps the coordinates to the grid and starts a point simulation. The worker returns SVGs of the charge configurations for the input patterns, and the preview shows the selected pattern. Leaving the results view cancels the worker and discards late results.
