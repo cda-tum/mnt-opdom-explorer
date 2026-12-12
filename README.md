@@ -30,10 +30,10 @@ The Operational Domain Explorer is a desktop application for answering that ques
 
 ## Start with your task
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) and an active virtual environment, install and launch the explorer in a desktop session. See the [installation guide](https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html) for supported platforms.
+Use [uv](https://docs.astral.sh/uv/getting-started/installation/) to install the explorer, then launch it from a desktop session. See the [installation guide](https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html) for supported platforms.
 
 ```sh
-uv pip install mnt-ode
+uv tool install mnt-ode
 mnt-ode
 ```
 
@@ -54,7 +54,7 @@ mnt-ode
 
 ![OR gate charge distribution beside a two-dimensional operational domain, with one parameter point selected](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/or-gate-domain.png)
 
-The screenshot shows a finer 0.1 step on both axes. The [OR gate walkthrough](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html) explains the plot and shows how to compare critical temperatures across a Bestagon OR gate.
+The screenshot uses a step of 0.01 on both axes, for a 901 × 901 grid. The [OR gate walkthrough](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html) explains the plot and shows how to compare critical temperatures across a Bestagon OR gate.
 
 ## Development
 

@@ -212,3 +212,76 @@ def test_invalid_gradient_uses_default_endpoints() -> None:
         OperationalDomainPlotOptions(three_d_color_start="white", three_d_color_end="missing-color"),
     )
     np.testing.assert_allclose(colors, np.array([[128, 26, 153], [255, 0, 0]]) / 255)
+
+
+@pytest.fixture
+def dense_csv() -> bytes:
+    """Provide an unordered asymmetric grid with two isolated operational cells.
+
+    Returns:
+        A small binary domain with overlapping markers at the default zoom.
+    """
+    rows = [
+        f"{2 + x * 0.01:.2f},{4 + y * 0.02:.2f},{int((x, y) in {(2, 1), (4, 3)})}"
+        for x in reversed(range(7))
+        for y in range(5)
+    ]
+    return ("epsilon_r,lambda_tf,operational status\n" + "\n".join(rows)).encode()
+
+
+@pytest.mark.parametrize("include_failed", [True, False])
+def test_dense_domain_preserves_sample_centers(dense_csv: bytes, *, include_failed: bool) -> None:
+    """Each native status occupies its own centered cell and retains its requested legend and alpha."""
+    options = OperationalDomainPlotOptions(include_non_operational=include_failed, non_operational_marker_alpha=0.3)
+    ax = OperationalDomainPlottingService.plot_csv(dense_csv, options).axes[0]
+    (image,) = ax.images
+    expected = np.zeros((5, 7), dtype=int)
+    expected[1, 2] = expected[3, 4] = 1
+    np.testing.assert_array_equal(image.get_array(), expected)
+    np.testing.assert_allclose(image.get_extent(), [1.995, 2.065, 3.99, 4.09])
+    assert (image.origin, image.get_interpolation()) == ("lower", "nearest")
+    assert image.get_cmap()(0)[3] == (0.3 if include_failed else 0)
+    assert ax.get_legend_handles_labels()[1] == (
+        ["Operational", "Non-Operational"] if include_failed else ["Operational"]
+    )
+
+
+@pytest.mark.parametrize("all_failed", [True, False])
+def test_dense_temperature_uses_only_operational_kelvin(dense_csv: bytes, *, all_failed: bool) -> None:
+    """Unmeasured temperatures remain masked and do not influence the scale."""
+    header, *rows = dense_csv.splitlines()
+    payload = [header + b",critical temperature"]
+    for row in rows:
+        coords, status = row.rsplit(b",", 1)
+        if all_failed or status == b"0":
+            payload.append(coords + b",0,999")
+        else:
+            payload.append(row + (b",8.5" if coords.startswith(b"2.02,") else b",2.5"))
+    fig = OperationalDomainPlottingService.plot_csv(b"\n".join(payload), OperationalDomainPlotOptions())
+    (image,) = fig.axes[0].images
+    temperatures = np.ma.asarray(image.get_array())
+    if all_failed:
+        assert temperatures.count() == 0
+        assert len(fig.axes) == 1
+    else:
+        assert temperatures.count() == 2
+        assert (temperatures[1, 2], temperatures[3, 4]) == (8.5, 2.5)
+        assert image.get_clim() == (2.5, 8.5)
+        assert fig.axes[1].get_ylabel() == "Critical temperature (K)"
+
+
+@pytest.mark.parametrize("variant", ["missing", "duplicate", "uneven", "custom_marker", "log"])
+def test_individual_markers_for_nonuniform_or_custom_plots(dense_csv: bytes, variant: str) -> None:
+    """Missing or duplicated measurements, unequal spacing, and explicit marker settings stay point plots."""
+    if variant == "missing":
+        dense_csv = dense_csv.replace(b"2.02,4.04,0\n", b"")
+    elif variant == "duplicate":
+        dense_csv = dense_csv.replace(b"2.02,4.04,0", b"2.03,4.04,0")
+    elif variant == "uneven":
+        dense_csv = dense_csv.replace(b"2.02,", b"2.022,")
+    options = OperationalDomainPlotOptions(x_log=variant == "log")
+    if variant == "custom_marker":
+        options.operational_marker_size = 7
+    ax = OperationalDomainPlottingService.plot_csv(dense_csv, options).axes[0]
+    assert not ax.images
+    assert sum(np.size(line.get_xdata()) for line in ax.lines) == len(dense_csv.splitlines()) - 1

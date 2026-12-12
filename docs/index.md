@@ -10,7 +10,7 @@ The explorer is part of the [Munich Nanotech Toolkit](https://www.cda.cit.tum.de
 
 ## Start with your task
 
-In an active virtual environment, install the explorer with `uv pip install mnt-ode` and launch it with `mnt-ode`. See {doc}`installation` for setup and platform requirements.
+Install the explorer with `uv tool install mnt-ode` and launch it with `mnt-ode`. See {doc}`installation` for setup and platform requirements.
 
 ::::{container} task-grid
 

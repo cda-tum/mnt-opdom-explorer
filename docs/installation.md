@@ -9,14 +9,14 @@ The explorer runs in a graphical desktop session. Use standard CPython 3.11–3.
 | macOS            | Arm64 (Apple Silicon) | macOS 14 or newer                                          |
 | Windows          | x86-64                | x86-64 Python, including under emulation on Windows on Arm |
 
-The available PyQt6 and `mnt.pyfiction` wheels determine platform support. On Windows on Arm, create the virtual environment with `uv venv --python cpython-3.14-windows-x86_64` to select [x86-64 Python](https://docs.astral.sh/uv/concepts/python-versions/#requesting-a-version).
+The available PyQt6 and `mnt.pyfiction` wheels determine platform support. On Windows on Arm, install with `uv tool install --python cpython-3.14-windows-x86_64 mnt-ode` to select [x86-64 Python](https://docs.astral.sh/uv/concepts/python-versions/#requesting-a-version).
 
 ## Install from PyPI
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and activate a [Python virtual environment](https://docs.astral.sh/uv/pip/environments/#using-a-virtual-environment). In that environment, install the [PyPI package](https://pypi.org/project/mnt-ode/) and launch the explorer.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands to install the [PyPI package](https://pypi.org/project/mnt-ode/) and launch the explorer.
 
 ```sh
-uv pip install mnt-ode
+uv tool install mnt-ode
 mnt-ode
 ```
 
@@ -38,6 +38,7 @@ The lockfile pins the dependencies used by the checkout. The repository also inc
 
 ## Troubleshooting
 
+- If your shell cannot find `mnt-ode` after installation, run `uv tool update-shell` and open a new terminal.
 - If uv reports a missing wheel, check the Python version, architecture, and operating system against the table above.
 - If Qt reports a missing platform plugin or display, launch from your desktop session and use the exact Qt error to identify any missing distribution libraries. The [Qt requirements for Linux](https://doc.qt.io/qt-6/linux-requirements.html) list the X11 platform dependencies.
 - For help, open a [GitHub issue](https://github.com/cda-tum/mnt-opdom-explorer/issues) with your OS, Python version, and terminal output.
