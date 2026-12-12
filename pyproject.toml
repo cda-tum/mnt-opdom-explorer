@@ -34,6 +34,7 @@ dependencies = [
     "mnt-pyfiction==0.8.1.dev880+g5cb57fa89",
     "matplotlib>=3.11.2",
     "numpy>=2.2.5",
+    "numpy>=2.3.0; sys_platform == 'win32' and platform_machine == 'ARM64'",
     "numpy>=2.3.2; python_version >= '3.14'",
     "numpy>=2.5.2; python_version >= '3.15'",
 ]

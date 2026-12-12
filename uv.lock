@@ -1206,6 +1206,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.2.5" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
+    { name = "numpy", marker = "platform_machine == 'ARM64' and sys_platform == 'win32'", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2.14.4,<3" },
     { name = "pyqt6", specifier = ">=6.12.1,<7" },
     { name = "qtawesome", specifier = ">=1.4.2" },
