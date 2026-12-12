@@ -111,7 +111,7 @@ class NativeSimulationProcess(QObject):
 
         try:
             if self._operation == "domain":
-                payload = (job / "domain.bin").read_bytes()
+                payload = (job / "domain.npz").read_bytes()
                 self._release()
                 self.domain_ready.emit(payload)
             else:

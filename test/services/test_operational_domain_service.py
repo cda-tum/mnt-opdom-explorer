@@ -105,7 +105,7 @@ def test_native_search(
 @pytest.mark.parametrize("algorithm", list(OperationalDomainAlgorithm))
 @pytest.mark.parametrize("temperature", [False, True])
 def test_or_gate_domain(gate_layout: LayoutModel, algorithm: OperationalDomainAlgorithm, *, temperature: bool) -> None:
-    """Exercise all eight native entry points inside the OR gate's operational region."""
+    """Exercise all ten native entry points inside the OR gate's operational region."""
     settings = ApplicationSettingsModel()
     settings.gate_function.boolean_function = BooleanFunction.OR
     config = settings.operational_domain
