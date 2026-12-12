@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import sys
 from functools import cache
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QOffscreenSurface, QOpenGLContext
 from PyQt6.QtWidgets import (
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QSpacerItem,
@@ -17,6 +19,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..models import OperationalDomainPlotOptions
+from ..services import PlottingError
 from ..utils import IconLoader
 from ..utils.theme import get_theme_colors
 from .theme import (
@@ -60,18 +63,36 @@ def _supports_opengl(shared: QOpenGLContext) -> bool:
         probe.doneCurrent()
 
 
-def _three_dimensional_plot(data: DomainPlot) -> QWidget:
-    context = QOpenGLContext.globalShareContext()
+def opengl_available() -> bool:
+    """Return whether the current Qt session can display a 3D plot."""
     try:
-        if context is not None and _supports_opengl(context):
-            from .domain_cloud import cloud_widget  # noqa: PLC0415 - 2D plotting does not require OpenGL.
-
-            return cloud_widget(data)
+        context = QOpenGLContext.globalShareContext()
+        return context is not None and _supports_opengl(context)
     except Exception:
-        logger.exception("Could not initialize the OpenGL plot. Showing sampled slices.")
-    from .domain_plot import DomainSlices  # noqa: PLC0415
+        logger.exception("Could not check the OpenGL context.")
+        return False
 
-    return DomainSlices(data)
+
+def show_opengl_warning(parent: QWidget) -> None:
+    """Explain how to restore 3D plotting while keeping 2D available."""
+    update = "Check for macOS updates" if sys.platform == "darwin" else "Install or update your graphics driver"
+    QMessageBox.warning(
+        parent,
+        "3D plot unavailable",
+        "3D plots require OpenGL 2.1 or later, which is unavailable in this session.\n\n"
+        f"{update}, then restart the Explorer. "
+        "If you are using a remote desktop, try a local desktop session.\n\n"
+        "You can still run a 2D sweep by setting the Z axis to None.",
+    )
+
+
+def _three_dimensional_plot(data: DomainPlot) -> QWidget:
+    if not opengl_available():
+        msg = "OpenGL is unavailable for 3D plotting."
+        raise PlottingError(msg)
+    from .domain_cloud import cloud_widget  # noqa: PLC0415 - 2D plotting does not require OpenGL.
+
+    return cloud_widget(data)
 
 
 class OperationalDomainView(QWidget):
@@ -199,6 +220,8 @@ class OperationalDomainView(QWidget):
                 self._canvas = _three_dimensional_plot(data)
         except Exception as exc:
             logger.exception("Could not display the domain plot.")
+            if data.z is not None and isinstance(exc, (PlottingError, ImportError, RuntimeError)):
+                show_opengl_warning(self)
             self._vm.plot_failed(str(exc))
             return
         self._canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)

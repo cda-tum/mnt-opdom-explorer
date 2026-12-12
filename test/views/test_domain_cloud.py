@@ -9,14 +9,14 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, Qt
 from PyQt6.QtGui import QImage, QOpenGLContext
 from PyQt6.QtWidgets import QApplication
 
 from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
-from mnt.ode.services.operational_domain_plotting_service import DomainPlot
+from mnt.ode.services.operational_domain_plotting_service import DomainPlot, PlottingError
 from mnt.ode.views.domain_cloud import DomainCloud, coordinate_colors
-from mnt.ode.views.domain_plot import DomainSlices
 from mnt.ode.views.operational_domain import _supports_opengl, _three_dimensional_plot
 
 
@@ -69,20 +69,20 @@ def _render_twice() -> None:
     x, y, z = x.ravel(), y.ravel(), z.ravel()
     for temperatures in (None, y * 2):
         data = DomainPlot(options, x, y, x > 4, z, temperatures)
+        if not available:
+            with pytest.raises(PlottingError, match="OpenGL"):
+                _three_dimensional_plot(data)
+            continue
         widget = _three_dimensional_plot(data)
-        if available:
-            cloud = widget if isinstance(widget, DomainCloud) else widget.findChild(DomainCloud)
-            assert cloud is not None
-            cloud.resize(640, 480)
-            frame = cloud.grabFramebuffer().convertToFormat(QImage.Format.Format_RGBA8888)
-            assert not frame.isNull()
-            pixels = np.frombuffer(frame.constBits().asstring(frame.sizeInBytes()), dtype=np.uint8).reshape(-1, 4)
-            assert (np.ptp(pixels[:, :3], axis=1) > 60).sum() > 500
-            cloud.orbit(30, 10)
-            assert frame != cloud.grabFramebuffer().convertToFormat(QImage.Format.Format_RGBA8888)
-        else:
-            assert isinstance(widget, DomainSlices)
-            assert not widget.grab().isNull()
+        cloud = widget if isinstance(widget, DomainCloud) else widget.findChild(DomainCloud)
+        assert cloud is not None
+        cloud.resize(640, 480)
+        frame = cloud.grabFramebuffer().convertToFormat(QImage.Format.Format_RGBA8888)
+        assert not frame.isNull()
+        pixels = np.frombuffer(frame.constBits().asstring(frame.sizeInBytes()), dtype=np.uint8).reshape(-1, 4)
+        assert (np.ptp(pixels[:, :3], axis=1) > 60).sum() > 500
+        cloud.orbit(30, 10)
+        assert frame != cloud.grabFramebuffer().convertToFormat(QImage.Format.Format_RGBA8888)
         widget.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 

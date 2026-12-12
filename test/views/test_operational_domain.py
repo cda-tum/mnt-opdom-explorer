@@ -1,4 +1,4 @@
-"""Exercise PyQtGraph rendering, selection and fallback views on the Qt thread."""
+"""Exercise PyQtGraph rendering and point selection on the Qt thread."""
 
 from __future__ import annotations
 
@@ -8,11 +8,10 @@ import numpy as np
 import pyqtgraph as pg
 import pytest
 from PyQt6.QtCore import QPointF, Qt
-from PyQt6.QtWidgets import QComboBox
 
-from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
+from mnt.ode.models import OperationalDomainPlotOptions
 from mnt.ode.services.operational_domain_plotting_service import DomainPlot, OperationalDomainPlottingService
-from mnt.ode.views.domain_plot import Domain2D, DomainSlices, Palette
+from mnt.ode.views.domain_plot import Domain2D, Palette
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
@@ -82,21 +81,3 @@ def test_temperature_palette(qtbot: QtBot) -> None:
     view = Domain2D(plot)
     qtbot.addWidget(view)
     assert not view.grab().isNull()
-
-
-def test_3d_slices(qtbot: QtBot) -> None:
-    """The software viewer offers only sampled planes with their actual third-axis values."""
-    options = OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS)
-    plot = DomainPlot(
-        options, np.array([2.0, 3.0]), np.array([4.0, 5.0]), np.array([True, False]), np.array([-0.2, -0.4]), None
-    )
-    view = DomainSlices(plot)
-    qtbot.addWidget(view)
-    selector = view.findChild(QComboBox)
-    assert selector is not None
-    assert selector.count() == 2
-    assert "-0.4" in selector.currentText()
-    assert view._plot is not None
-    np.testing.assert_equal(view._plot.getPlotItem().items[0].getData(), [[3.0], [5.0]])
-    selector.setCurrentIndex(1)
-    np.testing.assert_equal(view._plot.getPlotItem().items[0].getData(), [[2.0], [4.0]])

@@ -45,4 +45,11 @@ The lockfile pins the dependencies used by the checkout. The repository also inc
 
 ## 3D graphics
 
-Interactive rotation uses PyQtGraph and PyOpenGL. The application checks that PyOpenGL can use the graphics context provided by Qt. On Windows, Qt can use a separate software driver that PyOpenGL cannot access. If a suitable context is unavailable, the results page offers the sampled Z values as individual slices. Two-dimensional plots and point inspection work without a GPU.
+3D plots require OpenGL 2.1 or later. Before a 3D sweep starts, the Explorer checks that PyOpenGL can use Qt’s graphics context. If the check fails, the Explorer keeps your settings and explains how to restore 3D plotting.
+
+- On Windows, install or update the graphics driver for your GPU. Qt’s software driver can report OpenGL support even when PyOpenGL cannot use it.
+- On Linux, install or update the OpenGL driver for your graphics hardware, such as Mesa.
+- On macOS, check for system updates.
+- If you’re using a remote desktop, try a local desktop session with OpenGL support.
+
+Restart the Explorer after changing the graphics setup. To continue in 2D without OpenGL, set **Z** to **None**.

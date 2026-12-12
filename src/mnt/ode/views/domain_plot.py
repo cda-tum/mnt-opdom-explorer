@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from math import log10, sqrt
 from typing import TYPE_CHECKING
 
@@ -10,7 +10,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
-from PyQt6.QtWidgets import QComboBox, QGraphicsItem, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QGraphicsItem
 
 from ..models import SweepDimension
 from ..utils.colors import parse_color
@@ -210,45 +210,3 @@ class Domain2D(pg.PlotWidget):
             painter.fillRect(rect, QColor(255, 255, 255, 210))
             painter.setPen(parse_color(o.highlight_label_color))
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
-
-
-class DomainSlices(QWidget):
-    """Expose the measured planes of a 3D search when OpenGL is unavailable."""
-
-    def __init__(self, data: DomainPlot) -> None:
-        """Allow only sampled Z values and keep the original physical axis order."""
-        super().__init__()
-        assert data.z is not None
-        assert data.options.z_param is not None
-        self._data = data
-        self._levels = np.unique(data.z)
-        self._layout = QVBoxLayout(self)
-        self._layout.addWidget(QLabel("OpenGL unavailable. Showing sampled slices."))
-        self._plot: Domain2D | None = None
-        selector = QComboBox()
-        label = LABELS[data.options.z_param]
-        selector.addItems([f"{label} = {z:.10g}" for z in self._levels])
-        selector.currentIndexChanged.connect(self._show_slice)
-        self._layout.addWidget(selector)
-        if self._levels.size:
-            self._show_slice(0)
-        else:
-            self._layout.addWidget(QLabel("No sampled points."))
-
-    def _show_slice(self, index: int) -> None:
-        data = self._data
-        assert data.z is not None
-        mask = data.z == self._levels[index]
-        plane = replace(
-            data,
-            x=data.x[mask],
-            y=data.y[mask],
-            operational=data.operational[mask],
-            z=None,
-            kelvin=data.kelvin[mask] if data.kelvin is not None else None,
-        )
-        if self._plot is not None:
-            self._layout.removeWidget(self._plot)
-            self._plot.deleteLater()
-        self._plot = Domain2D(plane)
-        self._layout.addWidget(self._plot, 1)

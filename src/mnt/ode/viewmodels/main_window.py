@@ -71,7 +71,6 @@ class MainWindowViewModel(QObject):
         self.welcome_vm.file_selected.connect(self.load_sqd_file)
         self.welcome_vm.error_occurred.connect(self._show_message)
         self.settings_vm.settings_changed.connect(self._settings_changed)
-        self.settings_vm.run_simulation_requested.connect(self.request_operational_domain_simulation)
         self._settings_changed(self.settings_vm.current_settings)
 
     @property
