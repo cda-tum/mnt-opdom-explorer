@@ -17,8 +17,15 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize("action", ["back", "close"])
-def test_navigation_interrupts_active_native_sweep(qtbot: QtBot, action: str) -> None:
+def test_navigation_interrupts_active_native_sweep(
+    qtbot: QtBot, action: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A GUI timer fires during a real sweep and either exit gesture terminates its child."""
+    # Record the interpreter doing the simulation, including when a venv uses an executable redirector.
+    (tmp_path / "sitecustomize.py").write_text(
+        'import os\nfrom pathlib import Path\nPath("worker.pid").write_text(str(os.getpid()))\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path), prepend=os.pathsep)
     container = ServiceContainer()
     vm = container.create_main_window_viewmodel()
     window = MainWindow(vm)
@@ -32,12 +39,12 @@ def test_navigation_interrupts_active_native_sweep(qtbot: QtBot, action: str) ->
     # Waiting on that signal excludes interpreter startup from the responsiveness check.
     settings = vm.settings_vm
     settings.set_boolean_function("OR")
-    settings.set_x_sweep_min(1.0)
-    settings.set_x_sweep_max(4.65)
-    settings.set_x_sweep_step(0.01)
-    settings.set_y_sweep_min(1.0)
-    settings.set_y_sweep_max(4.65)
-    settings.set_y_sweep_step(0.01)
+    settings.set_sweep_field("x", "min_val", 1.0)
+    settings.set_sweep_field("x", "max_val", 4.65)
+    settings.set_sweep_field("x", "step_size", 0.01)
+    settings.set_sweep_field("y", "min_val", 1.0)
+    settings.set_sweep_field("y", "max_val", 4.65)
+    settings.set_sweep_field("y", "step_size", 0.01)
 
     with (
         qtbot.waitSignal(
@@ -53,7 +60,10 @@ def test_navigation_interrupts_active_native_sweep(qtbot: QtBot, action: str) ->
     domain = created.args[0]
     child = domain.findChild(QProcess)
     assert child is not None
-    assert child.processId() not in {0, os.getpid()}
+    job = Path(child.workingDirectory())
+    worker_pid = int((job / "worker.pid").read_text())
+    managed_pid = child.processId()
+    assert managed_pid not in {0, os.getpid()}
 
     heartbeat = QTimer()
     heartbeat.setSingleShot(True)
@@ -73,5 +83,7 @@ def test_navigation_interrupts_active_native_sweep(qtbot: QtBot, action: str) ->
         else:
             window.close()
             assert not window.isVisible()
+    assert managed_pid == worker_pid
+    assert not job.exists()
     exit_code, exit_status = stopped.args
     assert exit_code != 0 or exit_status == QProcess.ExitStatus.CrashExit

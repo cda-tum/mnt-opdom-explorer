@@ -30,6 +30,8 @@ def test_failed_start_and_native_error_allow_retry(
 
     with monkeypatch.context() as missing_python:
         missing_python.setattr(sys, "executable", str(tmp_path / "missing-python"))
+        if sys.platform == "win32":
+            missing_python.setattr(sys, "_base_executable", sys.executable)
         with qtbot.waitSignal(controller.failed) as failed_start:
             controller.start_domain(gate, settings)
         assert failed_start.args[0]

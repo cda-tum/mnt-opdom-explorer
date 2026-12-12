@@ -10,6 +10,11 @@ if TYPE_CHECKING:
     from email.message import Message
 
 
+APP_DISPLAY_NAME = "MNT Operational Domain Explorer"
+ORGANIZATION_NAME = "Chair for Design Automation, Technical University of Munich (TUM), Germany"
+ORGANIZATION_DOMAIN = "cda.cit.tum.de"
+
+
 class PackageMetadata(TypedDict):
     """Application details used by startup and the About dialog."""
 
@@ -48,23 +53,8 @@ def get_package_metadata() -> PackageMetadata:
         if name and email
     ]
 
-    # Get project URLs
-    repository = ""
-    homepage = ""
-    issues = ""
-
-    project_urls = meta.get_all("Project-URL") or []
-    for url_entry in project_urls:
-        if ", " in url_entry:
-            label, url = url_entry.split(", ", 1)
-            if label == "Repository":
-                repository = url
-            elif label == "Homepage":
-                homepage = url
-            elif label == "Issues":
-                issues = url
-
-    # Get license information
+    urls = dict(entry.split(", ", 1) for entry in meta.get_all("Project-URL", []) if ", " in entry)
+    repository = urls.get("Repository", "")
     license_name = meta.get("License-Expression", "MIT")
     license_url = f"{repository}/blob/main/LICENSE.md" if repository else ""
 
@@ -74,35 +64,8 @@ def get_package_metadata() -> PackageMetadata:
         "description": meta.get("Summary", "Explore Operational Domains of SiDB logic gates"),
         "authors": authors,
         "repository": repository,
-        "homepage": homepage,
-        "issues": issues,
+        "homepage": urls.get("Homepage", ""),
+        "issues": urls.get("Issues", ""),
         "license": license_name,
         "license_url": license_url,
     }
-
-
-def get_app_display_name() -> str:
-    """Gets the application display name.
-
-    Returns:
-        The human-readable application name.
-    """
-    return "MNT Operational Domain Explorer"
-
-
-def get_organization_name() -> str:
-    """Gets the organization name.
-
-    Returns:
-        The organization name.
-    """
-    return "Chair for Design Automation, Technical University of Munich (TUM), Germany"
-
-
-def get_organization_domain() -> str:
-    """Gets the organization domain.
-
-    Returns:
-        The organization domain.
-    """
-    return "cda.cit.tum.de"

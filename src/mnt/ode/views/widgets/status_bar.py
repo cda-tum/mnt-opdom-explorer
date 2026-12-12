@@ -2,23 +2,15 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import pyqtSignal, pyqtSlot
+from PyQt6.QtCore import pyqtSlot
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QStatusBar, QWidget
 
-from ..theme import PROGRESS_BAR_CHUNK_COLOR, get_theme_colors
+from ...utils.theme import get_theme_colors
+from ..theme import PROGRESS_BAR_CHUNK_COLOR
 
 
 class StatusBarWidget(QStatusBar):
-    """A status bar widget with a message and progress indicator.
-
-    This widget provides thread-safe, asynchronous updates for status messages and progress,
-    supporting both indeterminate (busy) and determinate (progress) modes.
-    """
-
-    message_changed: pyqtSignal = pyqtSignal(str, arguments=[])
-    indeterminate_message: pyqtSignal = pyqtSignal(str, arguments=[])
-    progress_update: pyqtSignal = pyqtSignal(int, int, str, arguments=[])
-    visibility_changed: pyqtSignal = pyqtSignal(str, arguments=[])
+    """Display the current workflow message and progress."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         """Initializes the StatusBarWidget.
@@ -38,14 +30,8 @@ class StatusBarWidget(QStatusBar):
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.addWidget(self.message_label, 1)
         status_layout.addWidget(self.progress_bar)
-        status_widget.setLayout(status_layout)
 
         self.addPermanentWidget(status_widget, 1)
-
-        self.message_changed.connect(self._set_status_message)
-        self.indeterminate_message.connect(self._show_indeterminate)
-        self.progress_update.connect(self._show_progress)
-        self.visibility_changed.connect(self._hide_progress)
 
         self._apply_styles()
 
@@ -77,80 +63,12 @@ class StatusBarWidget(QStatusBar):
             }}
         """)
 
-    def set_status_message(self, message: str) -> None:
-        """Set a status message asynchronously.
-
-        Args:
-            message: The message to display in the status bar.
-        """
-        self.message_changed.emit(message)
-
-    def show_indeterminate(self, message: str = "Working...") -> None:
-        """Show a continuous loading animation (indeterminate progress).
-
-        Args:
-            message: The message to display while loading.
-        """
-        self.indeterminate_message.emit(message)
-
-    def show_progress(self, value: int, maximum: int = 100, message: str = "Working...") -> None:
-        """Show a progress bar with a known progress value.
-
-        Args:
-            value: Current progress value.
-            maximum: Maximum progress value.
-            message: The message to display while loading.
-        """
-        self.progress_update.emit(value, maximum, message)
-
-    def hide_progress(self, message: str = "Ready.") -> None:
-        """Hide the progress bar and optionally set a message.
-
-        Args:
-            message: The message to display after hiding the progress bar.
-        """
-        self.visibility_changed.emit(message)
-
-    @pyqtSlot(str)
-    def _set_status_message(self, message: str) -> None:
-        """Slot to set the status message.
-
-        Args:
-            message: The message to display.
-        """
+    @pyqtSlot(bool, int, str)
+    def set_status(self, busy: bool, progress: int, message: str) -> None:  # noqa: FBT001
+        """Display a message, with an activity indicator or percentage for ongoing work."""
         self.message_label.setText(message)
-
-    @pyqtSlot(str)
-    def _show_indeterminate(self, message: str) -> None:
-        """Slot to show indeterminate (busy) progress.
-
-        Args:
-            message: The message to display.
-        """
-        self.message_label.setText(message)
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setRange(0, 0)
-
-    @pyqtSlot(int, int, str)
-    def _show_progress(self, value: int, maximum: int, message: str) -> None:
-        """Slot to show determinate progress.
-
-        Args:
-            value: Current progress value.
-            maximum: Maximum progress value.
-            message: The message to display.
-        """
-        self.message_label.setText(message)
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setRange(0, maximum)
-        self.progress_bar.setValue(value)
-
-    @pyqtSlot(str)
-    def _hide_progress(self, message: str) -> None:
-        """Slot to hide the progress bar and set a message.
-
-        Args:
-            message: The message to display.
-        """
-        self.progress_bar.setVisible(False)
-        self.message_label.setText(message)
+        self.progress_bar.setVisible(busy)
+        if busy:
+            self.progress_bar.setRange(0, 0 if progress < 0 else 100)
+            if progress >= 0:
+                self.progress_bar.setValue(progress)

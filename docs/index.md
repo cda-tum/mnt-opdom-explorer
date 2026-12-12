@@ -10,7 +10,7 @@ The explorer is part of the [Munich Nanotech Toolkit](https://www.cda.cit.tum.de
 
 ## Start with your task
 
-Install the desktop app from PyPI with `uv tool install mnt-ode`, then launch it with `mnt-ode`. See {doc}`installation` for platform requirements and other ways to run it.
+Install the explorer with `uv tool install mnt-ode` and launch it with `mnt-ode`. See {doc}`installation` for setup and platform requirements.
 
 ::::{container} task-grid
 

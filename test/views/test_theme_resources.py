@@ -25,7 +25,6 @@ def test_icon_loader_refreshes_when_system_theme_changes(qapp: QApplication) -> 
         for window_color, theme in (("white", "light"), ("black", "dark")):
             palette.setColor(QPalette.ColorRole.Window, QColor(window_color))
             qapp.setPalette(palette)
-            loader.refresh_mode()
             assert loader.load_mnt_logo_path().name == f"nanotech-toolkit-{theme}-mode.svg"
             assert loader.get_icon_color().lightness() != QColor(window_color).lightness()
             colors = get_theme_colors()

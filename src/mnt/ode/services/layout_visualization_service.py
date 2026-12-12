@@ -1,14 +1,12 @@
-"""Service for generating visualizations of SiDB layouts."""
+"""Generate vector previews of the SiDB lattice, input bits and output states."""
 
 from __future__ import annotations
 
-import io
 import logging
-import threading
+import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
-
-from matplotlib.figure import Figure
-from matplotlib.patches import Rectangle
+from xml.etree.ElementTree import Element, SubElement, tostring
 
 from mnt.pyfiction import (
     bdl_input_iterator_100,
@@ -23,29 +21,255 @@ from mnt.pyfiction import (
     sidb_technology,
 )
 
-from ..models import (
-    ChargeLayoutVisualizationConfiguration,
-    InputSignalEncoding,
-    LayoutModel,
-    LayoutVisualizationOptions,
-    SiDBChargeLayoutType,
-    SiDBLayoutType,
-)
+from ..models import ChargeLayoutVisualizationConfiguration, LayoutVisualizationOptions
 from .gate_specification import input_iterator_params
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from matplotlib.axes import Axes
+    from mnt.pyfiction import bdl_pair
+
+    from ..models import InputSignalEncoding, LayoutModel, SiDBChargeLayoutType, SiDBLayoutType
 
 logger = logging.getLogger(__name__)
 
-# A replacement layout may start while its predecessor is still rendering.
-_render_lock = threading.Lock()
-
 
 class LayoutVisualizationError(Exception):
-    """Custom exception for errors during layout visualization."""
+    """The layout or pattern selection could not be prepared for rendering."""
+
+
+def _detect_pairs(lyt: SiDBLayoutType, cell_type: sidb_technology.cell_type) -> list[bdl_pair]:
+    """A missing annotation must still leave the physical layout visible."""
+    try:
+        return detect_bdl_pairs(lyt, cell_type)
+    except Exception:
+        logger.exception("Could not detect %s BDL pairs for the layout preview.", cell_type)
+        return []
+
+
+_RGB_HEX = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?")
+
+
+def _element(parent: Element, tag: str, **attributes: float | str) -> Element:
+    """Serialize SVG measurements and convert Matplotlib color specifications to SVG paints."""
+    svg = {
+        name.replace("_", "-"): format(value, ".10g") if isinstance(value, float) else str(value)
+        for name, value in attributes.items()
+    }
+    for paint in ("fill", "stroke"):
+        color = svg.get(paint)
+        if color is None or color in {"red", "green", "none", "url(#lattice)"} or _RGB_HEX.fullmatch(color):
+            continue
+        if color.lower() == "none":
+            svg[paint] = "none"
+            continue
+        # The default palette uses SVG paints directly. Load Matplotlib only for custom colors.
+        from matplotlib.colors import to_hex  # noqa: PLC0415
+
+        rgba = to_hex(color, keep_alpha=True)
+        svg[paint] = rgba[:7]
+        if rgba[7:] != "ff":
+            svg.setdefault(f"{paint}-opacity", format(int(rgba[7:], 16) / 255, ".10g"))
+    return SubElement(parent, tag, svg)
+
+
+@dataclass(frozen=True)
+class _Lattice:
+    """Two-site basis of the H-Si surface, measured in nanometers."""
+
+    pitch_x: float
+    pitch_y: float
+    basis_x: float
+    basis_y: float
+
+    @classmethod
+    def from_layout(cls, layout: SiDBLayoutType) -> _Lattice:
+        if isinstance(layout, sidb_111_lattice):
+            # pyfiction 0.8.0 dispatches sidb_nm_position to the Si(100) base-class overload.
+            # Si(111) values come from fiction v0.8.0's sidb_lattice_orientations.hpp (Å converted to nm).
+            return cls(0.665, 0.384, 0.33255, 0.192)
+        pitch_x, _ = sidb_nm_position(layout, offset_coordinate(1, 0))
+        _, pitch_y = sidb_nm_position(layout, offset_coordinate(0, 2))
+        return cls(pitch_x, pitch_y, *sidb_nm_position(layout, offset_coordinate(0, 1)))
+
+    def position(self, site: offset_coordinate) -> tuple[float, float]:
+        row, basis = divmod(site.y, 2)
+        return site.x * self.pitch_x + basis * self.basis_x, row * self.pitch_y + basis * self.basis_y
+
+
+# Vector glyphs keep labels independent of the platform's installed fonts.
+_GLYPHS = {
+    "0": "M0 -10 C-8 -10 -8 10 0 10 C8 10 8 -10 0 -10Z",
+    "1": "M-5 -5 L1 -10 V10 M-5 10 H6",
+    "✓": "M-9 0 L-3 6 L10 -8",
+    "X": "M-7 -7 L7 7 M7 -7 L-7 7",
+    "⚡": "M2 -11 L-7 2 H0 L-2 11 L9 -3 H2Z",
+}
+
+
+def _glyph(root: Element, symbol: str, x: float, y: float, color: str, label: str) -> None:
+    _element(
+        root,
+        "path",
+        d=_GLYPHS[symbol],
+        transform=f"translate({x:.10g} {y:.10g})",
+        fill=color if symbol == "⚡" else "none",
+        stroke=color,
+        stroke_width=3.5,
+        stroke_linecap="round",
+        stroke_linejoin="round",
+        aria_label=label,
+    )
+
+
+def _draw_grid(
+    root: Element,
+    lattice: _Lattice,
+    scale: float,
+    origin: tuple[float, float],
+    size: tuple[float, float],
+    opts: LayoutVisualizationOptions,
+) -> None:
+    """Tile the two-site unit cell over the viewport, including the staggered Si(111) rows."""
+    width, height = lattice.pitch_x * scale, lattice.pitch_y * scale
+    radius = opts.markersize_grid / 2
+    # Position both circles inside the tile so a tile boundary cannot cut a dot in half.
+    tx = (width - lattice.basis_x * scale) / 2
+    ty = (height - lattice.basis_y * scale) / 2
+    pattern = _element(
+        _element(root, "defs"),
+        "pattern",
+        id="lattice",
+        patternUnits="userSpaceOnUse",
+        x=origin[0] - tx,
+        y=origin[1] - ty,
+        width=width,
+        height=height,
+    )
+    for x, y in ((tx, ty), (tx + lattice.basis_x * scale, ty + lattice.basis_y * scale)):
+        # The covering rectangle supplies the fixed grid opacity, overriding any color alpha.
+        _element(pattern, "circle", cx=x, cy=y, r=radius, fill=opts.neutral_dot_color, fill_opacity=1)
+    _element(
+        root,
+        "rect",
+        x=-radius,
+        y=-radius,
+        width=size[0] + 2 * radius,
+        height=size[1] + 2 * radius,
+        fill="url(#lattice)",
+        opacity=0.5,
+    )
+
+
+def _render(
+    layout: SiDBLayoutType | None,
+    opts: LayoutVisualizationOptions,
+    config: ChargeLayoutVisualizationConfiguration,
+    bounds: tuple[offset_coordinate, offset_coordinate],
+    inputs: Sequence[bdl_pair],
+    outputs: Sequence[bdl_pair],
+) -> bytes | None:
+    if layout is None:
+        return None
+    try:
+        return _build_svg(layout, opts, config, bounds, inputs, outputs)
+    except Exception:
+        logger.exception("Could not render the SiDB layout.")
+        return None
+
+
+def _build_svg(
+    layout: SiDBLayoutType,
+    opts: LayoutVisualizationOptions,
+    config: ChargeLayoutVisualizationConfiguration,
+    bounds: tuple[offset_coordinate, offset_coordinate],
+    inputs: Sequence[bdl_pair],
+    outputs: Sequence[bdl_pair],
+) -> bytes:
+    lattice = _Lattice.from_layout(layout)
+    first, last = bounds
+    xmin, ymin = lattice.position(first)
+    xmax, ymax = lattice.position(last)
+    if first.y != last.y:
+        xmin = first.x * lattice.pitch_x
+        xmax = last.x * lattice.pitch_x + lattice.basis_x
+    # Isotropic scaling preserves both the bond lengths and the reconstruction's angles.
+    scale = min(
+        54 * opts.figsize_width / max(lattice.pitch_x, xmax - xmin),
+        54 * opts.figsize_height / max(lattice.pitch_y / 2, ymax - ymin),
+    )
+    width, height = (xmax - xmin) * scale, (ymax - ymin) * scale
+
+    def position(site: offset_coordinate) -> tuple[float, float]:
+        x, y = lattice.position(site)
+        return (x - xmin) * scale, (y - ymin) * scale
+
+    margin_x = max(13.0, opts.markersize_sidb, opts.padding_x * lattice.pitch_x * scale)
+    margin_y = max(13.0, opts.markersize_sidb, opts.padding_y * lattice.pitch_y * scale / 2)
+    left, top, right, bottom = -margin_x, -margin_y, width + margin_x, height + margin_y
+    root = Element("svg", xmlns="http://www.w3.org/2000/svg")
+    background = _element(root, "rect", fill=opts.background_color)
+    if opts.show_grid_dots:
+        first_even = offset_coordinate(first.x, first.y - first.y % 2)
+        _draw_grid(root, lattice, scale, position(first_even), (width, height), opts)
+
+    charged = config.charge_layout
+    for cell in (charged if charged is not None else layout).cells():
+        x, y = position(cell)
+        charge = charged.get_charge_state(cell) if charged is not None else sidb_charge_state.NEUTRAL
+        if charge == sidb_charge_state.NEGATIVE:
+            fill = edge = opts.negative_charge_color
+        elif charge == sidb_charge_state.POSITIVE:
+            fill = edge = opts.positive_charge_color
+        else:
+            fill, edge = opts.highlight_fill_color, opts.highlight_border_color
+        _element(
+            root,
+            "circle",
+            cx=x,
+            cy=y,
+            r=opts.markersize_sidb / 2,
+            fill=fill,
+            stroke=edge,
+            stroke_width=opts.edge_width_sidb,
+        )
+
+    bits = config.binary_input_string or ""
+    if len(bits) == len(inputs):
+        for bit, pair in zip(bits, inputs, strict=True):
+            if layout.is_within_bounds(pair.lower) and layout.is_within_bounds(pair.upper):
+                lx, ly = position(pair.lower)
+                ux, uy = position(pair.upper)
+                x, y = (lx + ux) / 2, min(ly, uy) - opts.markersize_sidb / 2 - 18
+                _glyph(root, bit, x, y, "#a2aab5", f"Input {bit}")
+                top = min(top, y - 18)
+
+    if config.operational_status is not None:
+        if config.kink_induced_operational_status == operational_status.NON_OPERATIONAL:
+            symbol, color, label = "⚡", opts.kink_color, "Kink"
+        elif config.operational_status == operational_status.OPERATIONAL:
+            symbol, color, label = "✓", opts.operational_color, "Operational"
+        else:
+            symbol, color, label = "X", opts.non_operational_color, "Non-operational"
+        for pair in outputs:
+            if layout.is_within_bounds(pair.lower) and layout.is_within_bounds(pair.upper):
+                lx, ly = position(pair.lower)
+                ux, uy = position(pair.upper)
+                pad = opts.markersize_sidb / 2 + 6
+                x, y = min(lx, ux) - pad, min(ly, uy) - pad
+                w, h = abs(lx - ux) + 2 * pad, abs(ly - uy) + 2 * pad
+                _element(root, "rect", x=x, y=y, width=w, height=h, rx=4, fill="none", stroke=color, stroke_width=2)
+                _glyph(root, symbol, x + w + 17, y + h / 2, color, label)
+                left, top = min(left, x - 4), min(top, y - 4)
+                right, bottom = max(right, x + w + 33), max(bottom, y + h + 4)
+
+    frame = (left, top, right - left, bottom - top)
+    for key, value in zip(("x", "y", "width", "height"), frame, strict=True):
+        background.set(key, format(value, ".10g"))
+    root.set("viewBox", " ".join(format(value, ".10g") for value in frame))
+    root.set("width", format(frame[2], ".10g"))
+    root.set("height", format(frame[3], ".10g"))
+    return tostring(root, encoding="utf-8")
 
 
 class LayoutVisualizationService:
@@ -58,22 +282,9 @@ class LayoutVisualizationService:
         options: LayoutVisualizationOptions | None = None,
         thread_pool: object | None = None,
     ) -> list[bytes | None]:
-        """Generates SVGs for each possible BDL input combination.
+        """Render every input pattern in iterator order, leaving failed images empty.
 
-        Creates a BDL iterator based on the original layout and encoding setting,
-        then generates an SVG for the layout state corresponding to each input pattern.
-
-        Args:
-            layout: The original SiDB layout object (without perturbers).
-            bdl_encoding: The input signal encoding method to use for the iterator.
-            options: Configuration options for the plot's appearance. Uses defaults if None.
-            thread_pool: Retained for API compatibility with Qt callers. The service
-                         runs in the calling worker and does not depend on Qt.
-
-        Returns:
-            A list of SVG byte objects, one for each input pattern.
-            Contains None for any pattern where SVG generation failed.
-
+        The caller owns scheduling. The optional thread pool is retained for compatibility.
         """
         del thread_pool  # Compatibility with callers of the original batch API.
         _, patterns = LayoutVisualizationService._render_inputs(layout, bdl_encoding, options, index=None)
@@ -104,29 +315,38 @@ class LayoutVisualizationService:
             raise LayoutVisualizationError(msg)
         opts = options or LayoutVisualizationOptions()
         try:
-            params = input_iterator_params(original, encoding)
-            if isinstance(original, sidb_100_lattice):
-                iterator = bdl_input_iterator_100(original, params)
-            elif isinstance(original, sidb_111_lattice):
-                iterator = bdl_input_iterator_111(original, params)
-            else:
-                msg = "Unsupported layout type for BDL iterator."
-                raise LayoutVisualizationError(msg)  # noqa: TRY301
-            pairs = iterator.num_input_pairs()
+            iterator = None
+            if original.num_pis():
+                params = input_iterator_params(original, encoding)
+                if isinstance(original, sidb_100_lattice):
+                    iterator = bdl_input_iterator_100(original, params)
+                elif isinstance(original, sidb_111_lattice):
+                    iterator = bdl_input_iterator_111(original, params)
+                else:
+                    msg = "Unsupported layout type for BDL iterator."
+                    raise LayoutVisualizationError(msg)  # noqa: TRY301
+            pairs = iterator.num_input_pairs() if iterator is not None else 0
             count = 1 << pairs
             if index is not None and not 0 <= index < count:
                 msg = f"Input index {index} is outside the {count} available patterns."
                 raise LayoutVisualizationError(msg)  # noqa: TRY301
-            bb_min, bb_max = original.bounding_box_2d()
+            bounds = original.bounding_box_2d()
+            input_pairs = (
+                _detect_pairs(original, sidb_technology.cell_type.INPUT) if pairs and opts.show_input_labels else []
+            )
             patterns = []
             for selected in range(count) if index is None else (index,):
                 config = ChargeLayoutVisualizationConfiguration(
                     binary_input_string=f"{selected:0{pairs}b}" if pairs else None
                 )
-                with _render_lock:
-                    svg = LayoutVisualizationService._create_single_svg(
-                        iterator[selected].get_layout(), original, opts, config, bb_min, bb_max
-                    )
+                svg = _render(
+                    iterator[selected].get_layout() if iterator is not None else original,
+                    opts,
+                    config,
+                    bounds,
+                    input_pairs,
+                    (),
+                )
                 patterns.append(svg)
         except Exception as exc:
             msg = f"Failed to generate layout preview: {exc}"
@@ -143,25 +363,10 @@ class LayoutVisualizationService:
         options: LayoutVisualizationOptions | None = None,
         thread_pool: object | None = None,
     ) -> list[bytes | None]:
-        """Generates SVGs for a sequence of provided charge distribution layouts.
-
-        Args:
-            original_layout: The original SiDB layout object (used for BDL pair detection).
-            charge_layouts: A sequence of charge distribution layouts to plot.
-            operational_statuses: Optional sequence of operational statuses corresponding
-                                  to each charge layout. Length must match charge_layouts.
-            kink_statuses: Optional sequence of kink-induced statuses corresponding
-                           to each charge layout. Length must match charge_layouts.
-            options: Configuration options for the plot's appearance. Uses defaults if None.
-            thread_pool: Retained for API compatibility with Qt callers. The service
-                         runs in the calling worker and does not depend on Qt.
-
-        Returns:
-            A list of SVG byte objects, one for each charge layout.
-            Contains None for any layout where SVG generation failed.
+        """Render charge, input and status annotations at their original pattern indices.
 
         Raises:
-            LayoutVisualizationError: If input list lengths do not match or layout is None.
+            LayoutVisualizationError: If status and charge counts differ or the layout is missing.
         """
         del thread_pool  # Compatibility with callers of the original batch API.
         if original_layout is None:
@@ -179,14 +384,13 @@ class LayoutVisualizationService:
             raise LayoutVisualizationError(msg)
 
         opts = options or LayoutVisualizationOptions()
-        num_input_pairs = 0
-        try:
-            num_input_pairs = len(detect_bdl_pairs(original_layout, sidb_technology.cell_type.INPUT))
-        except Exception:
-            logger.exception("Could not determine number of input pairs from original layout for labeling.")
-
-        # Compute bounding box of the original layout
-        bb_min, bb_max = original_layout.bounding_box_2d()
+        input_pairs = _detect_pairs(original_layout, sidb_technology.cell_type.INPUT) if opts.show_input_labels else []
+        output_pairs = (
+            _detect_pairs(original_layout, sidb_technology.cell_type.OUTPUT)
+            if opts.show_output_indicators and operational_statuses is not None
+            else []
+        )
+        bounds = original_layout.bounding_box_2d()
 
         svgs: list[bytes | None] = [None] * n
         for i, charge_lyt_item in enumerate(charge_layouts):
@@ -194,9 +398,9 @@ class LayoutVisualizationService:
                 logger.warning("Skipping SVG for input index %d because charge layout is None.", i)
                 continue
 
-            op_stat = operational_statuses[i] if operational_statuses else None
-            kink_stat = kink_statuses[i] if kink_statuses else None
-            bin_val_str = f"{i:0{num_input_pairs}b}" if num_input_pairs > 0 else None
+            op_stat = operational_statuses[i] if operational_statuses is not None else None
+            kink_stat = kink_statuses[i] if kink_statuses is not None else None
+            bin_val_str = f"{i:0{len(input_pairs)}b}" if input_pairs else None
 
             plot_config = ChargeLayoutVisualizationConfiguration(
                 charge_layout=charge_lyt_item,
@@ -204,307 +408,6 @@ class LayoutVisualizationService:
                 kink_induced_operational_status=kink_stat,
                 binary_input_string=bin_val_str,
             )
-            with _render_lock:
-                svgs[i] = LayoutVisualizationService._create_single_svg(
-                    original_layout, original_layout, opts, plot_config, bb_min, bb_max
-                )
+            svgs[i] = _render(original_layout, opts, plot_config, bounds, input_pairs, output_pairs)
 
         return svgs
-
-    # --- Private Helper Methods for Plotting Elements ---
-
-    @staticmethod
-    def _create_single_svg(
-        layout_to_plot: SiDBLayoutType,
-        original_layout: SiDBLayoutType,
-        opts: LayoutVisualizationOptions,
-        plot_config: ChargeLayoutVisualizationConfiguration,
-        bb_min: offset_coordinate,
-        bb_max: offset_coordinate,
-    ) -> bytes | None:
-        """Generates a single SVG visualizing the SiDB layout.
-
-        Args:
-            layout_to_plot: The layout object to plot (structure, potentially with perturbers).
-            original_layout: The original layout (used for BDL detection).
-            opts: Visualization options.
-            plot_config: Plot configuration (charges, operational status, etc.).
-            bb_min: Fixed minimum bounding box coordinate.
-            bb_max: Fixed maximum bounding box coordinate.
-
-        Returns:
-            An SVG byte object or None if an error occurs.
-        """
-        if layout_to_plot is None or original_layout is None:
-            logger.error("Cannot create SVG: layout_to_plot or original_layout is None.")
-            return None
-
-        try:
-            fig = Figure(figsize=(opts.figsize_width, opts.figsize_height), dpi=opts.figure_dpi)
-            ax = fig.subplots()
-            fig.patch.set_facecolor(opts.background_color)  # type: ignore[attr-defined]
-            ax.set_facecolor(opts.background_color)
-            ax.axis("off")
-
-            if opts.show_grid_dots:
-                LayoutVisualizationService._plot_grid(ax, layout_to_plot, bb_min, bb_max, opts)
-
-            LayoutVisualizationService._plot_sidbs(ax, layout_to_plot, plot_config.charge_layout, opts)
-
-            if opts.show_input_labels and plot_config.binary_input_string is not None:
-                LayoutVisualizationService._plot_input_labels(
-                    ax,
-                    layout_to_plot,
-                    original_layout,
-                    plot_config.binary_input_string,
-                    opts,
-                )
-
-            if opts.show_output_indicators and plot_config.operational_status is not None:
-                LayoutVisualizationService._plot_output_indicators(
-                    ax,
-                    layout_to_plot,
-                    original_layout,
-                    plot_config.operational_status,
-                    plot_config.kink_induced_operational_status,
-                    opts,
-                )
-
-            bb_min_shifted = offset_coordinate(bb_min.x + opts.padding_x, bb_min.y + opts.padding_y)
-            bb_max_shifted = offset_coordinate(bb_max.x + opts.padding_x, bb_max.y + opts.padding_y)
-            bb_min_nm = sidb_nm_position(layout_to_plot, bb_min_shifted)
-            bb_max_nm = sidb_nm_position(layout_to_plot, bb_max_shifted)
-
-            ax.set_xlim(bb_min_nm[0], bb_max_nm[0])
-            ax.set_ylim(-bb_max_nm[1], -bb_min_nm[1])
-
-            buf = io.BytesIO()
-            fig.savefig(buf, format="svg", bbox_inches="tight", pad_inches=0.4)
-            svg_bytes = buf.getvalue()
-        except Exception:
-            logger.exception("Error occurred during single layout SVG creation.")
-            return None
-        else:
-            return svg_bytes
-
-    @staticmethod
-    def _plot_grid(
-        ax: Axes,
-        lyt: SiDBLayoutType,
-        bb_min: offset_coordinate,
-        bb_max: offset_coordinate,
-        opts: LayoutVisualizationOptions,
-    ) -> None:
-        """Plots the background grid dots.
-
-        Args:
-            ax: The Matplotlib Axes object to plot on.
-            lyt: The SiDB layout object.
-            bb_min: The minimum bounding box coordinate.
-            bb_max: The maximum bounding box coordinate.
-            opts: Visualization options.
-        """
-        if lyt is None:
-            logger.warning("Cannot plot grid: Layout is None.")
-            return
-        step_size = 1
-        # Iterate over potential grid coordinates including padding
-        for x_int in range(int(bb_min.x - opts.padding_x), int(bb_max.x + opts.padding_x + 1), step_size):
-            for y_int in range(int(bb_min.y - opts.padding_y), int(bb_max.y + opts.padding_y * 3 + 1), step_size):
-                # Ensure coordinates are non-negative before creating offset_coordinate
-                if x_int >= 0 and y_int >= 0:
-                    coord = offset_coordinate(x_int, y_int)
-                    nm_pos = sidb_nm_position(lyt, coord)
-                    ax.plot(
-                        nm_pos[0],
-                        -nm_pos[1],
-                        "o",
-                        color=opts.neutral_dot_color,
-                        markersize=opts.markersize_grid,
-                        markeredgewidth=0,
-                        alpha=0.5,
-                    )
-
-    @staticmethod
-    def _plot_sidbs(
-        ax: Axes, lyt: SiDBLayoutType, charge_lyt: SiDBChargeLayoutType | None, opts: LayoutVisualizationOptions
-    ) -> None:
-        """Plots the SiDBs, colored by charge state if available.
-
-        Args:
-            ax: The Matplotlib Axes object to plot on.
-            lyt: The SiDB layout object.
-            charge_lyt: The charge layout object (if available).
-            opts: Visualization options.
-        """
-        if lyt is None:
-            logger.warning("Cannot plot SiDBs: Layout is None.")
-            return
-        all_cells = lyt.cells() if charge_lyt is None else charge_lyt.cells()
-        for cell in all_cells:
-            shifted_cell = offset_coordinate(cell.x + opts.padding_x, cell.y + opts.padding_y)
-            nm_pos = sidb_nm_position(lyt, shifted_cell)
-            charge_state = sidb_charge_state.NEUTRAL
-            if charge_lyt is not None and charge_lyt.is_within_bounds(cell):
-                charge_state = charge_lyt.get_charge_state(cell)
-
-            if charge_state == sidb_charge_state.NEGATIVE:
-                ax.plot(
-                    nm_pos[0],
-                    -nm_pos[1],
-                    "o",
-                    color=opts.negative_charge_color,
-                    markersize=opts.markersize_sidb,
-                    markeredgewidth=opts.edge_width_sidb,
-                )
-            elif charge_state == sidb_charge_state.POSITIVE:
-                ax.plot(
-                    nm_pos[0],
-                    -nm_pos[1],
-                    "o",
-                    color=opts.positive_charge_color,
-                    markersize=opts.markersize_sidb,
-                    markeredgewidth=opts.edge_width_sidb,
-                )
-            else:  # Neutral or charge info not available
-                ax.plot(
-                    nm_pos[0],
-                    -nm_pos[1],
-                    "o",
-                    markerfacecolor=opts.highlight_fill_color,
-                    markeredgecolor=opts.highlight_border_color,
-                    markersize=opts.markersize_sidb,
-                    markeredgewidth=opts.edge_width_sidb,
-                )
-
-    @staticmethod
-    def _plot_input_labels(
-        ax: Axes,
-        lyt: SiDBLayoutType,
-        original_lyt: SiDBLayoutType,
-        bin_value_str: str,
-        opts: LayoutVisualizationOptions,
-    ) -> None:
-        """Annotates input BDL pairs with binary values.
-
-        Args:
-            ax: The Matplotlib Axes object to plot on.
-            lyt: The SiDB layout object.
-            original_lyt: The original layout (used for BDL detection).
-            bin_value_str: The binary string representing the input state.
-            opts: Visualization options.
-        """
-        if lyt is None or original_lyt is None:
-            logger.warning("Cannot plot input labels: Layout is None.")
-            return
-        try:
-            input_pairs = detect_bdl_pairs(original_lyt, sidb_technology.cell_type.INPUT)
-            if len(input_pairs) != len(bin_value_str):
-                logger.warning(
-                    "Mismatch between number of input pairs (%d) and binary string length (%d)",
-                    len(input_pairs),
-                    len(bin_value_str),
-                )
-                return
-
-            for idx, pair in enumerate(input_pairs):
-                if lyt.is_within_bounds(pair.lower) and lyt.is_within_bounds(pair.upper):
-                    shifted_lower = offset_coordinate(pair.lower.x + opts.padding_x, pair.lower.y + opts.padding_y)
-                    shifted_upper = offset_coordinate(pair.upper.x + opts.padding_x, pair.upper.y + opts.padding_y)
-                    nm_pos_lower = sidb_nm_position(lyt, shifted_lower)
-                    nm_pos_upper = sidb_nm_position(lyt, shifted_upper)
-                    nm_pos_x = (nm_pos_lower[0] + nm_pos_upper[0]) / 2
-                    label_y_pos = -nm_pos_upper[1] + 1.0
-
-                    bin_digit = bin_value_str[idx]
-                    ax.text(
-                        nm_pos_x,
-                        label_y_pos,
-                        bin_digit,
-                        color="gray",
-                        fontsize=40,
-                        fontweight="bold",
-                        horizontalalignment="center",
-                        verticalalignment="center",
-                    )
-                else:
-                    logger.warning("Input pair cell %s or %s not found in layout_to_plot.", pair.lower, pair.upper)
-
-        except Exception:
-            logger.exception("Error occurred during input label plotting.")
-
-    @staticmethod
-    def _plot_output_indicators(
-        ax: Axes,
-        lyt: SiDBLayoutType,
-        original_lyt: SiDBLayoutType,
-        op_status: operational_status,
-        kink_status: operational_status | None,
-        opts: LayoutVisualizationOptions,
-    ) -> None:
-        """Draws rectangles and status symbols around output BDL pairs.
-
-        Args:
-            ax: The Matplotlib Axes object to plot on.
-            lyt: The SiDB layout object.
-            original_lyt: The original layout (used for BDL detection).
-            op_status: The operational status of the layout.
-            kink_status: The kink-induced operational status (if available).
-            opts: Visualization options.
-        """
-        if lyt is None or original_lyt is None:
-            logger.warning("Cannot plot output indicators: Layout is None.")
-            return
-        try:
-            output_pairs = detect_bdl_pairs(original_lyt, sidb_technology.cell_type.OUTPUT)
-            for pair in output_pairs:
-                if lyt.is_within_bounds(pair.lower) and lyt.is_within_bounds(pair.upper):
-                    shifted_lower = offset_coordinate(pair.lower.x + opts.padding_x, pair.lower.y + opts.padding_y)
-                    shifted_upper = offset_coordinate(pair.upper.x + opts.padding_x, pair.upper.y + opts.padding_y)
-                    nm_pos_lower = sidb_nm_position(lyt, shifted_lower)
-                    nm_pos_upper = sidb_nm_position(lyt, shifted_upper)
-
-                    width = abs(nm_pos_upper[0] - nm_pos_lower[0]) + 0.5
-                    height = abs(nm_pos_lower[1] - nm_pos_upper[1]) + 0.5
-                    rect_x = min(nm_pos_upper[0], nm_pos_lower[0]) - 0.25
-                    rect_y = -max(nm_pos_upper[1], nm_pos_lower[1]) - 0.25
-
-                    color = opts.non_operational_color
-                    symbol = "X"
-                    symbol_color = opts.non_operational_color
-                    symbol_size = 30
-
-                    if kink_status == operational_status.NON_OPERATIONAL:
-                        symbol = "⚡"
-                        symbol_color = opts.kink_color
-                        symbol_size = 40
-                        color = opts.kink_color
-                    elif op_status == operational_status.OPERATIONAL:
-                        color = opts.operational_color
-                        symbol = "\u2713"
-                        symbol_color = opts.operational_color
-                        symbol_size = 45
-
-                    # Draw Rectangle
-                    rect = Rectangle(
-                        (rect_x, rect_y), width, height, linewidth=1.5, edgecolor=color, facecolor="none", zorder=10
-                    )
-                    ax.add_patch(rect)
-
-                    # Add Status Symbol
-                    ax.text(
-                        rect_x + width + 0.5,
-                        rect_y + height / 2,
-                        symbol,
-                        color=symbol_color,
-                        fontsize=symbol_size,
-                        fontweight="bold",
-                        horizontalalignment="center",
-                        verticalalignment="center",
-                        zorder=11,
-                    )
-                else:
-                    logger.warning("Output pair cell %s or %s not found in layout_to_plot.", pair.lower, pair.upper)
-
-        except Exception:
-            logger.exception("Error occurred during output indicator plotting.")

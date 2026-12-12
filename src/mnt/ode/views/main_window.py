@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..utils.icon_loader import IconLoader
-from ..utils.metadata import get_app_display_name, get_organization_name, get_package_metadata
+from ..utils.metadata import APP_DISPLAY_NAME, ORGANIZATION_NAME, get_package_metadata
 from ..viewmodels.operational_domain import OperationalDomainViewModel
 from .constants import (
     ICON_SIZE_SMALL,
@@ -90,7 +90,7 @@ class MainWindow(QMainWindow):
         )
         top_bar_layout.setSpacing(MAIN_WINDOW_SPACING)
         self.back_button = QPushButton()
-        self.back_button.setIcon(self._icon_loader.load_back_arrow_icon())
+        self.back_button.setIcon(self._icon_loader.load_icon("arrow-left"))
         self.back_button.setFlat(True)
         self.back_button.setToolTip("Back to Welcome Screen")
         self.back_button.setFixedSize(ICON_SIZE_SMALL, ICON_SIZE_SMALL)
@@ -127,7 +127,7 @@ class MainWindow(QMainWindow):
         # --- Status Bar ---
         self.status_bar = StatusBarWidget()
         self.setStatusBar(self.status_bar)
-        self.status_bar.set_status_message(self._vm.status_message)
+        self.status_bar.message_label.setText(self._vm.status_message)
         self.status_bar.setVisible(False)  # Hide status bar initially on welcome screen
 
         self.stacked_widget.setCurrentWidget(self.welcome_widget)
@@ -187,7 +187,7 @@ class MainWindow(QMainWindow):
         """Connect UI signals to ViewModel commands and ViewModel signals to UI slots."""
         self.open_action.triggered.connect(self.welcome_widget.open_file_dialog)
         self.run_op_domain_action.triggered.connect(self._vm.request_operational_domain_simulation)
-        self._vm.status_changed.connect(self._show_status)
+        self._vm.status_changed.connect(self.status_bar.set_status)
         self._vm.can_run_simulation_changed.connect(self.run_op_domain_action.setEnabled)
         self._vm.can_run_simulation_changed.connect(self.settings_widget.run_button.setEnabled)
         self._vm.welcome_requested.connect(self._show_welcome)
@@ -202,20 +202,11 @@ class MainWindow(QMainWindow):
         metadata = get_package_metadata()
 
         # Use QApplication metadata (which was set from package metadata)
-        app_name = QApplication.applicationName() or get_app_display_name()
+        app_name = QApplication.applicationName() or APP_DISPLAY_NAME
         app_version = QApplication.applicationVersion() or metadata["version"]
-        org_name = QApplication.organizationName() or get_organization_name()
+        org_name = QApplication.organizationName() or ORGANIZATION_NAME
 
-        # Build authors section from metadata
-        authors_html = ""
-        if isinstance(metadata.get("authors"), list):
-            for author in metadata["authors"]:
-                if isinstance(author, dict):
-                    name = author.get("name", "")
-                    email = author.get("email", "")
-                    authors_html += f"{name} ({email})<br>"
-
-        # Build about text with all metadata
+        authors_html = "<br>".join(f"{author['name']} ({author['email']})" for author in metadata["authors"])
         about_text = (
             f"<h2>{app_name}</h2>"
             f"<p><b>Version:</b> {app_version}</p>"
@@ -241,16 +232,6 @@ class MainWindow(QMainWindow):
             about_text += f'<p>For more information, visit the <a href="{repo_url}">GitHub repository</a>.</p>'
 
         QMessageBox.about(self, f"About {app_name}", about_text)
-
-    @pyqtSlot(bool, int, str)
-    def _show_status(self, busy: bool, progress: int, message: str) -> None:  # noqa: FBT001
-        """Display the workflow's latest status and progress."""
-        if not busy:
-            self.status_bar.hide_progress(message)
-        elif progress < 0:
-            self.status_bar.show_indeterminate(message)
-        else:
-            self.status_bar.show_progress(progress, 100, message)
 
     def _remove_domain_view(self) -> None:
         if self.operational_domain_plot_widget is not None:

@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSlot
-from PyQt6.QtGui import QPixmap, QResizeEvent
+from PyQt6.QtCore import QByteArray, QEvent, QSignalBlocker, Qt, pyqtSlot
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -17,14 +16,40 @@ from PyQt6.QtWidgets import (
 )
 
 from ..utils import IconLoader
-from ..utils.pixmap_conversion import svg_to_pixmap
+from ..utils.pixmap_conversion import render_pixmap
 from ..viewmodels.layout_preview import MAX_INPUT_INDEX
 from .widgets import SectionHeaderWidget
 
 if TYPE_CHECKING:
     from ..viewmodels.layout_preview import LayoutPreviewViewModel
 
-logger = logging.getLogger(__name__)
+
+class _PreviewLabel(QLabel):
+    """Keep the selected vector image sharp at the current screen resolution."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.renderer = QSvgRenderer()
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+
+    def set_preview(self, svg: bytes | None, message: str) -> None:
+        self.clear()
+        if self.renderer.load(QByteArray(svg or b"")):
+            self._render()
+        else:
+            self.setText(message)
+
+    def event(self, event: QEvent | None) -> bool:
+        handled = super().event(event)
+        if event is not None and event.type() in {QEvent.Type.Resize, QEvent.Type.DevicePixelRatioChange}:
+            self._render()
+        return handled
+
+    def _render(self) -> None:
+        if self.renderer.isValid() and not self.contentsRect().isEmpty():
+            size = self.renderer.defaultSize().scaled(self.contentsRect().size(), Qt.AspectRatioMode.KeepAspectRatio)
+            self.setPixmap(render_pixmap(self.renderer, size, self.devicePixelRatioF()))
 
 
 class LayoutVisualizationWidget(QWidget):
@@ -34,11 +59,7 @@ class LayoutVisualizationWidget(QWidget):
         """Bind the preview and input slider to the selection model."""
         super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
         self._vm = view_model
-        self._icon_loader = IconLoader()
-        self._pixmap = QPixmap()
-        self._message = ""
         self._init_ui()
-        logger.debug("LayoutVisualization widget initialized.")
 
     def _init_ui(self) -> None:
         """Set up the user interface components."""
@@ -46,19 +67,15 @@ class LayoutVisualizationWidget(QWidget):
         main_layout.setContentsMargins(5, 5, 5, 5)
         main_layout.setSpacing(0)
 
-        # --- Header ---
-        header_widget = SectionHeaderWidget(self._icon_loader.load_chip_icon(), "Layout")
+        header_widget = SectionHeaderWidget(IconLoader().load_icon("chip"), "Layout")
         main_layout.addWidget(header_widget)
 
-        self.pixmap_label = QLabel()
-        self.pixmap_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.pixmap_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.pixmap_label = _PreviewLabel()
         main_layout.addWidget(self.pixmap_label, 1)
 
         controls_layout = QHBoxLayout()
         controls_layout.setSpacing(10)
 
-        # TODO(marcel): style the slider
         self.input_slider = QSlider(Qt.Orientation.Horizontal)
         self.input_slider.setMinimum(0)
         self.input_slider.setMaximum(0)
@@ -87,24 +104,4 @@ class LayoutVisualizationWidget(QWidget):
             if count - 1 > MAX_INPUT_INDEX
             else ""
         )
-        self._message = message
-        self._pixmap = svg_to_pixmap(svg) if svg else QPixmap()
-        self._update_pixmap_label()
-
-    def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
-        """Scale the selected preview when the widget changes size."""
-        super().resizeEvent(event)
-        self._update_pixmap_label()
-
-    def _update_pixmap_label(self) -> None:
-        area = self.pixmap_label.contentsRect()
-        if self._pixmap.isNull() or area.isEmpty():
-            # QLabel.setText("") can leave its previous pixmap visible.
-            self.pixmap_label.clear()
-            self.pixmap_label.setText(self._message)
-        else:
-            self.pixmap_label.setPixmap(
-                self._pixmap.scaled(
-                    area.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-                )
-            )
+        self.pixmap_label.set_preview(svg, message)

@@ -19,5 +19,5 @@ class InfoTagWidget(QLabel):
             parent: The parent widget.
         """
         super().__init__(parent)
-        self.setPixmap(IconLoader().load_help_icon().pixmap(*icon_size))
+        self.setPixmap(IconLoader().load_icon("help-circle-outline").pixmap(*icon_size))
         self.setToolTip(tooltip_text)

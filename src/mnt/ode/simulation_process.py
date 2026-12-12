@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
 
-from PyQt6.QtCore import QObject, QProcess, pyqtSignal
+from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
 
 from mnt.pyfiction import sidb_111_lattice, write_sqd_layout
 
@@ -67,7 +67,14 @@ class NativeSimulationProcess(QObject):
             process.readyReadStandardOutput.connect(self._read_progress)
             process.errorOccurred.connect(self._process_error)
             process.finished.connect(self._finished)
-            process.start(sys.executable, ["-m", "mnt.ode.simulation_worker", self._operation, orientation])
+            executable = sys.executable
+            if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+                # Like multiprocessing, bypass the venv redirector so kill() reaches the simulation itself.
+                environment = QProcessEnvironment.systemEnvironment()
+                environment.insert("__PYVENV_LAUNCHER__", executable)
+                process.setProcessEnvironment(environment)
+                executable = getattr(sys, "_base_executable", executable)
+            process.start(executable, ["-m", "mnt.ode.simulation_worker", self._operation, orientation])
         except Exception as exc:
             logger.exception("Could not start native simulation")
             self.cancel()

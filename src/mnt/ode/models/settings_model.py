@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     Field,
     NonNegativeFloat,
     PositiveInt,
@@ -179,55 +180,30 @@ class GateFunctionSettingsModel(BaseModel):
 class ParameterRangeModel(BaseModel):
     """Model for defining a parameter range for sweeping."""
 
-    min_val: float = Field(default=DEFAULT_RANGE_MIN)
-    max_val: float = Field(default=DEFAULT_RANGE_MAX, validate_default=True)
-    step_size: NonNegativeFloat = Field(default=DEFAULT_RANGE_STEP)
-    scale: AxisScale = Field(default=AxisScale.LINEAR)
+    model_config = ConfigDict(allow_inf_nan=False)
 
-    @field_validator("max_val")
-    @classmethod
-    def check_max_greater_than_min(cls, v: float, info: FieldValidationInfo) -> float:
-        """Validate that max_val is greater than or equal to min_val.
+    min_val: float = DEFAULT_RANGE_MIN
+    max_val: float = DEFAULT_RANGE_MAX
+    step_size: NonNegativeFloat = DEFAULT_RANGE_STEP
+    scale: AxisScale = AxisScale.LINEAR
 
-        Args:
-            v: The value of max_val being validated.
-            info: Pydantic validation information.
+    @model_validator(mode="after")
+    def validate_bounds(self) -> ParameterRangeModel:
+        """Validate sweep bounds and logarithmic scaling.
 
         Returns:
-            The validated max_val.
+            The validated range.
 
         Raises:
-            ValueError: If max_val is less than min_val.
+            ValueError: If the range is reversed or logarithmic bounds are nonpositive.
         """
-        if "min_val" in info.data and v < info.data["min_val"]:
+        if self.max_val < self.min_val:
             msg = "max_val must be greater than or equal to min_val"
             raise ValueError(msg)
-        return v
-
-    @field_validator("scale")
-    @classmethod
-    def check_scale_conditions(cls, v: AxisScale, info: FieldValidationInfo) -> AxisScale:
-        """Validate conditions for using logarithmic scale.
-
-        Args:
-            v: The Scale enum value being validated.
-            info: Pydantic validation information.
-
-        Returns:
-            The validated scale value.
-
-        Raises:
-            ValueError: If scale is Logarithmic but min_val or max_val are not positive.
-        """
-        if v == AxisScale.LOGARITHMIC and ("min_val" not in info.data or "max_val" not in info.data):
-            return v
-        if v == AxisScale.LOGARITHMIC and (
-            info.data.get("min_val", NONE_RANGE_MIN) <= NONE_RANGE_MIN
-            or info.data.get("max_val", NONE_RANGE_MIN) <= NONE_RANGE_MIN
-        ):
+        if self.scale == AxisScale.LOGARITHMIC and self.min_val <= 0:
             msg = "Logarithmic scale requires min_val and max_val to be positive"
             raise ValueError(msg)
-        return v
+        return self
 
 
 class SweepDimensionModel(BaseModel):
@@ -250,7 +226,7 @@ class SweepDimensionModel(BaseModel):
     def ensure_parameter_range(
         cls, v: ParameterRangeModel | dict[str, Any] | None, info: FieldValidationInfo
     ) -> ParameterRangeModel | dict[str, Any] | None:
-        """Ensure parameter_range is provided or attempt default (though the default factory is preferred).
+        """Use the dimension's default range for a null value in settings.
 
         Args:
             v: The potential existing ParameterRangeModel or dict.
@@ -259,27 +235,16 @@ class SweepDimensionModel(BaseModel):
         Returns:
             The appropriate ParameterRangeModel instance or dict.
         """
-        if v is None:
-            dimension = info.data.get("dimension")
-            if dimension == SweepDimension.MU_MINUS:
-                return ParameterRangeModel(
-                    min_val=DEFAULT_MU_SWEEP_MIN,
-                    max_val=DEFAULT_MU_SWEEP_MAX,
-                    step_size=DEFAULT_MU_SWEEP_STEP,
-                    scale=AxisScale.LINEAR,
-                )
-            if dimension != SweepDimension.NONE:
-                return ParameterRangeModel(
-                    min_val=DEFAULT_RANGE_MIN,
-                    max_val=DEFAULT_RANGE_MAX,
-                    step_size=DEFAULT_RANGE_STEP,
-                    scale=AxisScale.LINEAR,
-                )
+        if v is not None:
+            return v
+        dimension = info.data.get("dimension")
+        if dimension == SweepDimension.MU_MINUS:
             return ParameterRangeModel(
-                min_val=NONE_RANGE_MIN, max_val=NONE_RANGE_MAX, step_size=NONE_RANGE_STEP, scale=AxisScale.LINEAR
+                min_val=DEFAULT_MU_SWEEP_MIN, max_val=DEFAULT_MU_SWEEP_MAX, step_size=DEFAULT_MU_SWEEP_STEP
             )
-
-        return v
+        if dimension == SweepDimension.NONE:
+            return ParameterRangeModel(min_val=NONE_RANGE_MIN, max_val=NONE_RANGE_MAX, step_size=NONE_RANGE_STEP)
+        return ParameterRangeModel()
 
     @model_validator(mode="after")
     def require_active_step(self) -> SweepDimensionModel:

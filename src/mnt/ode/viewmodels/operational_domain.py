@@ -6,7 +6,6 @@ from decimal import ROUND_HALF_UP, Decimal
 from math import floor
 from typing import TYPE_CHECKING
 
-from matplotlib.figure import Figure
 from PyQt6.QtCore import QObject, QThreadPool, pyqtSignal, pyqtSlot
 
 from ..models import OperationalDomainPlotOptions, SweepDimension
@@ -14,6 +13,8 @@ from ..simulation_process import NativeSimulationProcess
 from ..tasks import PlotOperationalDomainTask
 
 if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
     from ..models import ApplicationSettingsModel, LayoutModel, ParameterRangeModel
 
 
@@ -41,7 +42,7 @@ class OperationalDomainViewModel(QObject):
 
     simulation_started = pyqtSignal(arguments=[])
     simulation_finished = pyqtSignal(arguments=[])
-    plot_ready = pyqtSignal(Figure, arguments=[])
+    plot_ready = pyqtSignal(object, arguments=[])
     error_occurred = pyqtSignal(str, arguments=[])
     highlight_point_changed = pyqtSignal(float, float, OperationalDomainPlotOptions, arguments=[])
     highlight_cleared = pyqtSignal(arguments=[])

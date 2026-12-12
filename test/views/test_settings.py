@@ -121,7 +121,7 @@ def test_range_and_dimension_controls_match_valid_settings(panel: Settings) -> N
     vm = panel._vm
     x_range.min_spinbox.setValue(12.0)
     assert x_range.min_spinbox.value() == vm.current_settings.operational_domain.x_sweep.parameter_range.min_val
-    vm.set_x_sweep_parameter(SweepDimension.LAMBDA_TF.value)
+    vm.set_sweep_parameter("x", SweepDimension.LAMBDA_TF.value)
     assert vm.current_settings.operational_domain.x_sweep.dimension == SweepDimension.EPSILON_R
     panel._x_param_combo.setCurrentIndex(panel._x_param_combo.findData(SweepDimension.MU_MINUS.value))
     assert not x_range.log_scale_checkbox.isEnabled()
@@ -141,10 +141,10 @@ def test_invalid_commands_preserve_last_valid_simulation(panel: Settings) -> Non
     vm.settings_changed.connect(changes.append)
     vm.set_physical_param_epsilon_r(-1)
     vm.set_random_samples(0)
-    vm.set_x_sweep_step(0)
-    vm.set_y_sweep_min(20)
-    vm.set_y_sweep_parameter("unknown")
-    vm.set_z_sweep_step(0.5)
+    vm.set_sweep_field("x", "step_size", 0)
+    vm.set_sweep_field("y", "min_val", 20)
+    vm.set_sweep_parameter("y", "unknown")
+    vm.set_sweep_field("z", "step_size", 0.5)
     assert not changes
     assert vm.current_settings == original
 
@@ -154,13 +154,13 @@ def test_reselecting_options_preserves_custom_settings(panel: Settings) -> None:
     vm = panel._vm
     vm.set_algorithm(OperationalDomainAlgorithm.RANDOM_SAMPLING.value)
     vm.set_random_samples(42)
-    vm.set_y_sweep_min(2)
+    vm.set_sweep_field("y", "min_val", 2)
     original = vm.current_settings
     changes: list[ApplicationSettingsModel] = []
     vm.settings_changed.connect(changes.append)
     vm.set_algorithm(OperationalDomainAlgorithm.RANDOM_SAMPLING.value)
-    vm.set_y_sweep_parameter(SweepDimension.LAMBDA_TF.value)
-    vm.set_y_sweep_log_scale(value=False)
+    vm.set_sweep_parameter("y", SweepDimension.LAMBDA_TF.value)
+    vm.set_sweep_field("y", "scale", value=False)
     assert not changes
     assert vm.current_settings == original
 
@@ -180,7 +180,7 @@ def test_reassign_screening_length_from_fixed_value_to_z_sweep(panel: Settings) 
     z_range.min_spinbox.setValue(2)
     z_range.max_spinbox.setValue(8)
     z_range.step_spinbox.setValue(0.5)
-    panel._vm.set_z_sweep_log_scale(value=True)
+    panel._vm.set_sweep_field("z", "scale", value=True)
     sweep = panel._vm.current_settings.operational_domain.z_sweep
     assert sweep.dimension == SweepDimension.LAMBDA_TF
     assert sweep.parameter_range == ParameterRangeModel(min_val=2, max_val=8, step_size=0.5, scale=AxisScale.LINEAR)
