@@ -111,10 +111,10 @@ class GenerateLayoutPreviewTask(QRunnable):
 
 
 class PlotOperationalDomainTask(QRunnable):
-    """Build an unmanaged figure from the simulated domain on a worker thread."""
+    """Prepare plot data from the simulated domain on a worker thread."""
 
     class Signals(QObject):
-        """Publish the finished figure or the plotting error."""
+        """Publish the prepared data or the plotting error."""
 
         finished = pyqtSignal(object, str, arguments=[])
 
@@ -126,11 +126,11 @@ class PlotOperationalDomainTask(QRunnable):
         self.signals = PlotOperationalDomainTask.Signals()
 
     def run(self) -> None:
-        """Parse the returned samples and build the figure without a GUI canvas."""
+        """Parse the returned samples and index dense grids without accessing Qt widgets."""
         try:
-            figure = OperationalDomainPlottingService.plot_bytes(self._payload, self._options)
+            plot = OperationalDomainPlottingService.plot_bytes(self._payload, self._options)
         except Exception as exc:
             logger.exception("Operational domain plotting failed.")
             self.signals.finished.emit(None, str(exc))
         else:
-            self.signals.finished.emit(figure, "")
+            self.signals.finished.emit(plot, "")

@@ -9,7 +9,6 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 import pytest
-from matplotlib.figure import Figure
 from PyQt6.QtCore import QThreadPool
 
 from mnt.ode.models import (
@@ -20,7 +19,8 @@ from mnt.ode.models import (
     SweepDimension,
     SweepDimensionModel,
 )
-from mnt.ode.services import OperationalDomainService, SQDFileService
+from mnt.ode.services import OperationalDomainPlottingService, OperationalDomainService, SQDFileService
+from mnt.ode.services.operational_domain_plotting_service import DomainPlot
 from mnt.ode.viewmodels.operational_domain import OperationalDomainViewModel
 from mnt.ode.views.operational_domain import OperationalDomainView
 from mnt.pyfiction.sidb import sidb_layout
@@ -37,6 +37,27 @@ def _payload(*, valid: bool = True) -> bytes:
     return buffer.getvalue()
 
 
+def test_failed_renderer_allows_retry(qtbot: QtBot) -> None:
+    """A widget construction error must not escape the Qt slot or enable point inspection."""
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
+    options = OperationalDomainPlotOptions()
+    vm = OperationalDomainViewModel(layout, ApplicationSettingsModel(), options)
+    view = OperationalDomainView(vm)
+    qtbot.addWidget(view)
+    plot = OperationalDomainPlottingService.plot_bytes(_payload(), options)
+    with (
+        patch("mnt.ode.views.domain_plot.Domain2D", side_effect=ValueError("Invalid color")),
+        qtbot.waitSignal(vm.error_occurred) as error,
+    ):
+        vm._on_plot_task_finished(plot, "")
+    assert "Invalid color" in error.args[0]
+    assert not vm.is_clickable
+    assert view._rerun_button.isEnabled()
+    with patch.object(vm._process, "start_domain") as start:
+        vm.run_operational_domain()
+    start.assert_called_once()
+
+
 def test_inspect_processed_domain(qtbot: QtBot) -> None:
     """Plot the returned arrays, inspect a point once and recover from a failed point."""
     layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
@@ -51,8 +72,8 @@ def test_inspect_processed_domain(qtbot: QtBot) -> None:
     with patch.object(vm._process, "start_point") as start:
         view.plot_clicked.emit(2.0, 3.0)
         view.plot_clicked.emit(4.0, 5.0)
-        assert view._ax is not None
-        assert view._ax.texts[-1].get_text() == "(2.00, 3.00)"
+        assert view._plane is not None
+        assert view._plane.selection == (2.0, 3.0, "(2.00, 3.00)")
         start.assert_called_once_with(
             layout,
             settings,
@@ -79,7 +100,7 @@ def test_inspect_processed_domain(qtbot: QtBot) -> None:
             vm._process.point_ready.emit([None, b"svg"])
         assert ready.args == [[None, b"svg"]]
     vm.clear_highlight()
-    assert view._highlight_dot is None
+    assert view._plane.selection is None
 
 
 @pytest.mark.parametrize(
@@ -109,9 +130,8 @@ def test_point_inspection_uses_configured_grid(
     vm = OperationalDomainViewModel(layout, settings, options)
     view = OperationalDomainView(vm)
     qtbot.addWidget(view)
-    figure = Figure()
-    axes = figure.add_subplot()
-    vm._on_plot_task_finished(figure, "")
+    plot = DomainPlot(options, np.array([snapped[0]]), np.array([snapped[1]]), np.array([True]), None, None)
+    vm._on_plot_task_finished(plot, "")
 
     with patch.object(vm._process, "start_point") as start:
         view.plot_clicked.emit(*clicked)
@@ -119,10 +139,11 @@ def test_point_inspection_uses_configured_grid(
     selected = (point[SweepDimension.MU_MINUS], point[SweepDimension.EPSILON_R])
     assert selected == pytest.approx(snapped)
     assert point[SweepDimension.LAMBDA_TF] == settings.physical_simulation.lambda_tf
-    assert tuple(np.asarray(axes.collections[-1].get_offsets())[0]) == selected
-    label = axes.texts[-1]
-    assert label.get_position() == selected
-    assert tuple(map(float, label.get_text().strip("()").split(","))) == snapped
+    assert view._plane is not None
+    assert view._plane.selection is not None
+    x, y, label = view._plane.selection
+    assert (x, y) == selected
+    assert tuple(map(float, label.strip("()").split(","))) == snapped
 
 
 def test_inspection_bounds_match_the_native_grid(qtbot: QtBot) -> None:
@@ -136,7 +157,9 @@ def test_inspection_bounds_match_the_native_grid(qtbot: QtBot) -> None:
     native = OperationalDomainService.calculate_operational_domain(layout, settings)
     endpoint = max(tuple(point.get_parameters()) for point in native)
     vm = OperationalDomainViewModel(layout, settings, OperationalDomainPlotOptions())
-    vm._on_plot_task_finished(Figure(), "")
+    vm._on_plot_task_finished(
+        OperationalDomainPlottingService.plot_operational_domain(native, OperationalDomainPlotOptions()), ""
+    )
     with patch.object(vm._process, "start_point"), qtbot.waitSignal(vm.highlight_point_changed) as selected:
         vm.on_plot_clicked(x.max_val, y.max_val)
     assert tuple(selected.args[:2]) == pytest.approx(endpoint, abs=1e-14, rel=0)

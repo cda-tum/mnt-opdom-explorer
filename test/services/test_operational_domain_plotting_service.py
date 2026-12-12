@@ -4,13 +4,9 @@ from __future__ import annotations
 
 import io
 from typing import TYPE_CHECKING
-from unittest.mock import patch
 
 import numpy as np
 import pytest
-from matplotlib import rcParams
-from matplotlib.collections import PathCollection
-from mpl_toolkits.mplot3d import Axes3D
 
 from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
 from mnt.ode.services import OperationalDomainPlottingService, PlottingError
@@ -55,31 +51,24 @@ def test_worker_status_and_axes(result: operational_domain, x_scale: str, y_scal
     columns = OperationalDomainPlottingService.domain_arrays(result)
     assert columns["operational status"].dtype == np.bool_
     options = OperationalDomainPlotOptions(x_log=x_scale == "log", y_log=y_scale == "log", title="OR gate")
-    figure = OperationalDomainPlottingService.plot_bytes(_archive(**columns), options)
-    ax = figure.axes[0]
-    assert (ax.xaxis.get_scale(), ax.yaxis.get_scale()) == (x_scale, y_scale)
-    assert ax.get_title() == "OR gate"
-    operational, non_operational = ax.lines
-    for series, size in (
-        (operational, options.operational_marker_size),
-        (non_operational, options.non_operational_marker_size),
-    ):
-        assert series.get_markeredgewidth() == 0
-        assert series.get_markersize() == size + rcParams["lines.markeredgewidth"]
-    np.testing.assert_equal(operational.get_xydata(), [[3.0, 2.0]])
-    np.testing.assert_equal(non_operational.get_xydata(), [[5.0, 4.0]])
+    plot = OperationalDomainPlottingService.plot_bytes(_archive(**columns), options)
+    assert plot.options == options
+    np.testing.assert_equal(plot.x[plot.operational], [3.0])
+    np.testing.assert_equal(plot.y[plot.operational], [2.0])
+    np.testing.assert_equal(plot.x[~plot.operational], [5.0])
+    np.testing.assert_equal(plot.y[~plot.operational], [4.0])
 
 
 def test_plot_in_process_result(result: operational_domain) -> None:
     """Direct service callers receive the same operational data as the process path."""
-    fig = OperationalDomainPlottingService.plot_operational_domain(result, OperationalDomainPlotOptions())
-    assert fig is not None
-    np.testing.assert_equal(fig.axes[0].lines[0].get_xydata(), [[3.0, 2.0]])
+    plot = OperationalDomainPlottingService.plot_operational_domain(result, OperationalDomainPlotOptions())
+    np.testing.assert_equal(plot.x[plot.operational], [3.0])
+    np.testing.assert_equal(plot.y[plot.operational], [2.0])
 
 
 def test_3d_archive() -> None:
     """Render a 3D archive with the selected third dimension."""
-    fig = OperationalDomainPlottingService.plot_bytes(
+    plot = OperationalDomainPlottingService.plot_bytes(
         _archive(mu_minus=[-0.3], epsilon_r=[3.0], lambda_tf=[2.0], **{"operational status": [True]}),
         OperationalDomainPlotOptions(
             x_param=SweepDimension.MU_MINUS,
@@ -91,21 +80,19 @@ def test_3d_archive() -> None:
             z_log=True,
         ),
     )
-    ax = fig.axes[0]
-    assert isinstance(ax, Axes3D)
-    assert len(ax.collections) == 1
-    assert ax.yaxis.get_scale() == "log"
-    assert ax.get_zaxis().get_scale() == "log"
+    assert plot.options.y_log
+    assert plot.options.z_log
+    np.testing.assert_equal([plot.x, plot.y, plot.z], [[-0.3], [3.0], [2.0]])
 
 
 def test_empty_domain_retains_3d_axes() -> None:
     """A native domain without samples still uses the selected projection."""
-    figure = OperationalDomainPlottingService.plot_operational_domain(
+    plot = OperationalDomainPlottingService.plot_operational_domain(
         operational_domain([sweep_parameter.EPSILON_R, sweep_parameter.LAMBDA_TF, sweep_parameter.MU_MINUS]),
         OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS),
     )
-    assert figure.axes[0].name == "3d"
-    assert len(figure.axes[0].collections) == 1
+    assert plot.z is not None
+    assert not plot.z.size
 
 
 @pytest.mark.parametrize("three_d", [False, True])
@@ -123,33 +110,20 @@ def test_temperature_domain_plots_kelvin_and_non_operational_points(*, three_d: 
         coords = [5.0, x, -0.3] if three_d else [5.0, x]
         domain[parameter_point(coords)] = (status, kelvin)
     options = OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS if three_d else None)
-    figure = OperationalDomainPlottingService.plot_operational_domain(domain, options)
-    assert figure is not None
-    ax, colorbar = figure.axes
-    assert colorbar.get_ylabel() == "Critical temperature (K)"
-    colors = ax.collections[0]
-    assert isinstance(colors, PathCollection)
-    np.testing.assert_equal(colors.get_linewidth(), [0])
-    np.testing.assert_allclose(
-        np.sqrt(colors.get_sizes()), np.sqrt(options.operational_marker_size) + rcParams["patch.linewidth"]
-    )
-    temperatures = colors.get_array()
-    assert temperatures is not None
-    assert set(temperatures) == {17.5, 22.25}
-    assert colors.get_clim() == (17.5, 22.25)
-    if three_d:
-        assert len(ax.collections) == 2
-    else:
-        np.testing.assert_equal(ax.lines[0].get_xydata(), [[4.0, 5.0]])
+    plot = OperationalDomainPlottingService.plot_operational_domain(domain, options)
+    assert plot.kelvin is not None
+    assert set(plot.kelvin[plot.operational]) == {17.5, 22.25}
+    assert plot.temperature_range == (17.5, 22.25)
+    np.testing.assert_equal(plot.x[~plot.operational], [4.0])
 
 
 def test_no_operational_temperatures_omit_color_scale() -> None:
     """An all-non-operational domain shows the failed samples without inventing a Kelvin range."""
     domain = critical_temperature_domain([sweep_parameter.EPSILON_R, sweep_parameter.LAMBDA_TF])
     domain[parameter_point([4.0, 5.0])] = (operational_status.NON_OPERATIONAL, 0.0)
-    fig = OperationalDomainPlottingService.plot_operational_domain(domain, OperationalDomainPlotOptions())
-    assert len(fig.axes) == 1
-    np.testing.assert_equal(fig.axes[0].lines[0].get_xydata(), [[4.0, 5.0]])
+    plot = OperationalDomainPlottingService.plot_operational_domain(domain, OperationalDomainPlotOptions())
+    assert plot.temperature_range is None
+    np.testing.assert_equal(plot.x, [4.0])
 
 
 def test_requested_third_axis_is_absent_from_native_domain(result: operational_domain) -> None:
@@ -181,34 +155,6 @@ def test_invalid_archive(data: bytes, message: str) -> None:
         OperationalDomainPlottingService.plot_bytes(data, OperationalDomainPlotOptions())
 
 
-def test_figure_error(result: operational_domain) -> None:
-    """Artist creation errors reach the GUI as plotting errors."""
-    with (
-        patch("matplotlib.figure.Figure.add_subplot", side_effect=ValueError("bad figure")),
-        pytest.raises(PlottingError, match="bad figure"),
-    ):
-        OperationalDomainPlottingService.plot_operational_domain(result, OperationalDomainPlotOptions())
-
-
-def test_calculate_colors() -> None:
-    """The coordinate gradient produces a valid RGB triple per 3D point."""
-    colors = OperationalDomainPlottingService._calculate_colors(
-        np.array([1.0, 2.0, 3.0]), np.array([5.0, 5.0, 6.0]), OperationalDomainPlotOptions()
-    )
-    assert colors.shape == (3, 3)
-    assert np.all((colors >= 0) & (colors <= 1))
-
-
-def test_invalid_gradient_uses_default_endpoints() -> None:
-    """One invalid custom color restores both endpoints of the default 3D gradient."""
-    colors = OperationalDomainPlottingService._calculate_colors(
-        np.array([1.0, 2.0]),
-        np.array([2.0, 3.0]),
-        OperationalDomainPlotOptions(three_d_color_start="white", three_d_color_end="missing-color"),
-    )
-    np.testing.assert_allclose(colors, np.array([[128, 26, 153], [255, 0, 0]]) / 255)
-
-
 @pytest.fixture
 def dense_grid() -> Grid:
     """Provide an unordered asymmetric grid with two isolated operational cells.
@@ -224,21 +170,16 @@ def dense_grid() -> Grid:
 
 @pytest.mark.parametrize("include_failed", [True, False])
 def test_dense_domain_preserves_sample_centers(dense_grid: Grid, *, include_failed: bool) -> None:
-    """Each native status occupies its own centered cell and retains its requested legend and alpha."""
+    """Each native status occupies its own centered cell with the original axis order."""
     options = OperationalDomainPlotOptions(include_non_operational=include_failed, non_operational_marker_alpha=0.3)
     x, y, status = dense_grid
     payload = _archive(epsilon_r=x, lambda_tf=y, **{"operational status": status})
-    ax = OperationalDomainPlottingService.plot_bytes(payload, options).axes[0]
-    (image,) = ax.images
-    expected = np.zeros((5, 7), dtype=int)
-    expected[1, 2] = expected[3, 4] = 1
-    np.testing.assert_array_equal(image.get_array(), expected)
-    np.testing.assert_allclose(image.get_extent(), [1.995, 2.065, 3.99, 4.09])
-    assert (image.origin, image.get_interpolation()) == ("lower", "nearest")
-    assert image.get_cmap()(0)[3] == (0.3 if include_failed else 0)
-    assert ax.get_legend_handles_labels()[1] == (
-        ["Operational", "Non-Operational"] if include_failed else ["Operational"]
-    )
+    plot = OperationalDomainPlottingService.plot_bytes(payload, options)
+    assert plot.grid is not None
+    expected = np.zeros((5, 7), dtype=bool)
+    expected[1, 2] = expected[3, 4] = True
+    np.testing.assert_array_equal(plot.operational[plot.grid.rows], expected)
+    np.testing.assert_allclose(plot.grid.extent, [1.995, 2.065, 3.99, 4.09])
 
 
 @pytest.mark.parametrize("all_failed", [True, False])
@@ -249,17 +190,15 @@ def test_dense_temperature_uses_only_operational_kelvin(dense_grid: Grid, *, all
         status[:] = False
     kelvin = np.where(status, np.where(x < 2.03, 8.5, 2.5), 999)
     payload = _archive(epsilon_r=x, lambda_tf=y, **{"operational status": status, "critical temperature": kelvin})
-    fig = OperationalDomainPlottingService.plot_bytes(payload, OperationalDomainPlotOptions())
-    (image,) = fig.axes[0].images
-    temperatures = np.ma.asarray(image.get_array())
+    plot = OperationalDomainPlottingService.plot_bytes(payload, OperationalDomainPlotOptions())
+    assert plot.grid is not None
     if all_failed:
-        assert temperatures.count() == 0
-        assert len(fig.axes) == 1
+        assert plot.temperature_range is None
     else:
-        assert temperatures.count() == 2
-        assert (temperatures[1, 2], temperatures[3, 4]) == (8.5, 2.5)
-        assert image.get_clim() == (2.5, 8.5)
-        assert fig.axes[1].get_ylabel() == "Critical temperature (K)"
+        assert plot.temperature_range == (2.5, 8.5)
+        assert plot.kelvin is not None
+        values = plot.kelvin[plot.grid.rows]
+        assert (values[1, 2], values[3, 4]) == (8.5, 2.5)
 
 
 @pytest.mark.parametrize("variant", ["missing", "duplicate", "uneven", "custom_marker", "log"])
@@ -277,6 +216,6 @@ def test_individual_markers_for_nonuniform_or_custom_plots(dense_grid: Grid, var
     options = OperationalDomainPlotOptions(x_log=variant == "log")
     if variant == "custom_marker":
         options.operational_marker_size = 7
-    ax = OperationalDomainPlottingService.plot_bytes(payload, options).axes[0]
-    assert not ax.images
-    assert sum(np.size(line.get_xdata()) for line in ax.lines) == len(status)
+    plot = OperationalDomainPlottingService.plot_bytes(payload, options)
+    assert plot.grid is None
+    assert plot.x.size == status.size

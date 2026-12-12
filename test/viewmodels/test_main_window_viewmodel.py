@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
-from matplotlib.figure import Figure
 from PyQt6.QtCore import QCoreApplication, QThreadPool
 
 from mnt.ode.models import LayoutModel
@@ -146,7 +145,7 @@ def test_retired_domain_plot_cannot_publish(
     else:
         widget.back_button.click()
     with qtbot.assertNotEmitted(domain.plot_ready):
-        plot.signals.finished.emit(Figure(), "")
+        plot.signals.finished.emit(object(), "")
 
 
 def test_invalid_replacement_keeps_active_layout(

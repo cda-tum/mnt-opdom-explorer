@@ -42,3 +42,7 @@ The lockfile pins the dependencies used by the checkout. The repository also inc
 - If uv reports a missing wheel, check the Python version, architecture, and operating system against the table above.
 - If Qt reports a missing platform plugin or display, launch from your desktop session and use the exact Qt error to identify any missing distribution libraries. The [Qt requirements for Linux](https://doc.qt.io/qt-6/linux-requirements.html) list the X11 platform dependencies.
 - For help, open a [GitHub issue](https://github.com/cda-tum/mnt-opdom-explorer/issues) with your OS, Python version, and terminal output.
+
+## 3D graphics
+
+Interactive rotation uses PyQtGraph and PyOpenGL. The application checks that PyOpenGL can use the graphics context provided by Qt. On Windows, Qt can use a separate software driver that PyOpenGL cannot access. If a suitable context is unavailable, the results page offers the sampled Z values as individual slices. Two-dimensional plots and point inspection work without a GPU.

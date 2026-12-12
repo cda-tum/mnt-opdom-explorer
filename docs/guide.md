@@ -47,4 +47,4 @@ Compare two differently colored operational points. Both implement OR under the 
 
 ## Try a third axis
 
-Reopen the bundled OR gate. Under **Operational Domain**, disable **Critical temperature**, and choose **μ₋** on Z. For a small first run, use the original X and Y ranges and 0.5 steps and set Z to −0.4 through −0.2 eV with a step of 0.1 eV. Run **Grid Search**, then drag the 3D plot to rotate it. To inspect charge states at a particular μ₋, set it as a fixed value in **Physical Simulation** and return to a two-dimensional sweep.
+Reopen the bundled OR gate. Under **Operational Domain**, disable **Critical temperature**, and choose **μ₋** on Z. For a small first run, use the original X and Y ranges and 0.5 steps and set Z to −0.4 through −0.2 eV with a step of 0.1 eV. Run **Grid Search**, then drag the 3D plot to rotate it. If OpenGL is unavailable, choose a sampled μ₋ value from the list to inspect that slice. The temperature scale in this mode applies to the selected slice. To inspect charge states at a particular μ₋, set it as a fixed value in **Physical Simulation** and return to a two-dimensional sweep.
