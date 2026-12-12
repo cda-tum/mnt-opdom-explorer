@@ -70,6 +70,33 @@ def test_run_uses_selected_settings(panel: Settings) -> None:
     assert saved.operational_domain.x_sweep.parameter_range.step_size == pytest.approx(0.2)
 
 
+def test_sampling_and_temperature_controls(panel: Settings, qtbot: QtBot) -> None:
+    """Only enable relevant options and retain the full seed between searches."""
+    assert not panel.seed_edit.isEnabled()
+    assert not panel.confidence_spinbox.isEnabled()
+    assert not panel.temperature_spinbox.isEnabled()
+    panel.algorithm_combo.setCurrentText(OperationalDomainAlgorithm.ADAPTIVE_SAMPLING.value)
+    assert panel.random_samples_spinbox.value() == 1000
+    assert panel.seed_edit.isEnabled()
+    qtbot.keyClicks(panel.seed_edit, "0")
+    assert panel._vm.current_settings.operational_domain.seed == 0
+    panel.seed_edit.clear()
+    assert panel._vm.current_settings.operational_domain.seed is None
+    qtbot.keyClicks(panel.seed_edit, str(2**64 - 1) + "0")
+    assert panel.seed_edit.text() == str(2**64 - 1)
+    panel.critical_temperature_checkbox.click()
+    assert panel.confidence_spinbox.isEnabled()
+    assert panel.temperature_spinbox.isEnabled()
+    panel.confidence_spinbox.setValue(0.995)
+    panel.temperature_spinbox.setValue(42.25)
+    panel.algorithm_combo.setCurrentText(OperationalDomainAlgorithm.GRID_SEARCH.value)
+    assert not panel.seed_edit.isEnabled()
+    domain = panel._vm.current_settings.operational_domain
+    assert domain.seed == 2**64 - 1
+    assert domain.confidence_level == pytest.approx(0.995)
+    assert domain.max_temperature == pytest.approx(42.25)
+
+
 def test_switch_to_3d_publishes_one_compatible_configuration(panel: Settings) -> None:
     """The model resolves 2D-only options before notifying any subscriber."""
     vm = panel._vm
@@ -82,14 +109,12 @@ def test_switch_to_3d_publishes_one_compatible_configuration(panel: Settings) ->
     assert len(snapshots) == 1
     domain = snapshots[0].operational_domain
     assert domain.z_sweep.dimension == SweepDimension.MU_MINUS
-    assert domain.algorithm == OperationalDomainAlgorithm.GRID_SEARCH
+    assert domain.algorithm == OperationalDomainAlgorithm.CONTOUR_TRACING
     assert domain.x_sweep.parameter_range.scale == AxisScale.LINEAR
-    assert not panel.random_samples_spinbox.isEnabled()
+    assert panel.random_samples_spinbox.isEnabled()
     assert not panel.mu_minus_spinbox.isEnabled()
     assert not panel._x_range_selector_widget.log_scale_checkbox.isEnabled()
     assert not panel._z_range_selector_widget.log_scale_checkbox.isEnabled()
-    vm.set_algorithm(OperationalDomainAlgorithm.CONTOUR_TRACING.value)
-    assert vm.current_settings.operational_domain.algorithm == OperationalDomainAlgorithm.GRID_SEARCH
     panel._z_param_combo.setCurrentIndex(panel._z_param_combo.findData(SweepDimension.NONE.value))
     assert panel.mu_minus_spinbox.isEnabled()
     assert panel._x_range_selector_widget.log_scale_checkbox.isEnabled()

@@ -118,17 +118,17 @@ class PlotOperationalDomainTask(QRunnable):
 
         finished = pyqtSignal(object, str, arguments=[])
 
-    def __init__(self, csv: bytes, options: OperationalDomainPlotOptions) -> None:
+    def __init__(self, payload: bytes, options: OperationalDomainPlotOptions) -> None:
         """Keep the domain bytes and requested appearance until plotting finishes."""
         super().__init__()
-        self._csv = csv
+        self._payload = payload
         self._options = options
         self.signals = PlotOperationalDomainTask.Signals()
 
     def run(self) -> None:
-        """Parse the returned CSV and build the figure without a GUI canvas."""
+        """Parse the returned samples and build the figure without a GUI canvas."""
         try:
-            figure = OperationalDomainPlottingService.plot_csv(self._csv, self._options)
+            figure = OperationalDomainPlottingService.plot_bytes(self._payload, self._options)
         except Exception as exc:
             logger.exception("Operational domain plotting failed.")
             self.signals.finished.emit(None, str(exc))

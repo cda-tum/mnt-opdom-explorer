@@ -16,12 +16,15 @@ Each active dimension uses a minimum, maximum, and step size. Grid cost grows wi
 
 ## Choose a search method
 
-| Method              | Use it to                                                                 | Coverage                                                                         |
-| ------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Grid Search**     | Establish a baseline or resolve an isolated region at a known step size   | Every grid point in the selected ranges                                          |
-| **Random Sampling** | Survey a large grid with a fixed sampling budget                          | Up to the specified **Random Samples**                                           |
-| **Flood Fill**      | Map connected regions efficiently when operational seeds are easy to find | Expands from operational points found by the initial **Random Samples**          |
-| **Contour Tracing** | Find the outline of an operational region in two dimensions               | Traces boundaries from operational seeds found by the initial **Random Samples** |
+| Method                | Use it to                                                                 | Coverage                                                                         |
+| --------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Grid Search**       | Establish a baseline or resolve an isolated region at a known step size   | Every grid point in the selected ranges                                          |
+| **Random Sampling**   | Survey a large grid with a fixed sampling budget                          | Up to the specified **Random Samples**                                           |
+| **Adaptive Sampling** | Look for operational regions within a fixed budget                        | Starts across the grid, then samples more densely around operational points      |
+| **Flood Fill**        | Map connected regions efficiently when operational seeds are easy to find | Expands from operational points found by the initial **Random Samples**          |
+| **Contour Tracing**   | Trace a region's outline in 2D or its boundary surface in 3D              | Traces boundaries from operational seeds found by the initial **Random Samples** |
+
+**Random Samples** sets the total budget for Random and Adaptive Sampling, or the initial sample count for Flood Fill and Contour Tracing. To repeat sample selection, enter the same **Sampling seed** (including zero) and use the same settings and fiction build. Leave it blank for a fresh draw each run. Grid Search ignores both controls.
 
 With linear axes and default marker sizes, a complete, dense, uniform 2D sweep shows each measurement in a cell centered on its grid coordinate. Sparse searches, logarithmic axes, and custom marker sizes use individual markers. Each marker locates an evaluated point and can overlap nearby unsampled coordinates. Seed-based searches can miss disconnected regions if no initial sample reaches them. Use a grid search to check gaps or to validate the results of a faster search. See the [algorithm paper](https://doi.org/10.1145/3611315.3633246) for the reconstruction strategies.
 
@@ -41,6 +44,8 @@ Keep the engine fixed when comparing settings or search algorithms. See [fiction
 
 ## Critical temperature and operability
 
-The ordinary sweep classifies each evaluated point by ground-state operability. With **Critical temperature** selected, each operational point also gets a temperature estimate in kelvin. The analysis considers the thermal occupation of simulated charge states and uses the least thermally robust input pattern at each point. The result depends on the layout, selected settings, simulation model, and the error-probability threshold used by fiction.
+The ordinary sweep classifies each evaluated point by ground-state operability. With **Critical temperature** selected, each operational point also gets a temperature estimate in kelvin. The analysis considers the thermal occupation of simulated charge states and uses the least thermally robust input pattern at each point. The result depends on the layout, selected settings, simulation model, and the required probability of a correct output.
+
+**Confidence level** sets that probability (default 0.99). **Maximum temperature** stops the search at a specified temperature in kelvin (default 400 K). A result at the ceiling means the gate may tolerate higher temperatures. Raise the limit to check.
 
 A high critical temperature identifies a point whose simulated logic tolerates more thermal excitation. Compare it with neighboring points computed under the same settings. The color scale appears when the sweep contains at least one operational point. See the [critical-temperature paper](https://doi.org/10.1109/NANO63165.2025.11113672) for the model and limitations.

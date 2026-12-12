@@ -15,8 +15,8 @@ from pydantic import (
     model_validator,
 )
 
-from mnt.pyfiction.sidb.simulation import sidb_simulation_engine
-from mnt.pyfiction.sidb.simulation.logic import input_bdl_configuration, operational_condition, sweep_parameter
+from mnt.pyfiction.sidb.simulation import sidb_simulation_engine, sweep_parameter
+from mnt.pyfiction.sidb.simulation.logic import input_bdl_configuration, operational_condition
 from mnt.pyfiction.synthesis import (
     create_and_tt,
     create_nand_tt,
@@ -90,6 +90,7 @@ class OperationalDomainAlgorithm(StrEnum):
 
     GRID_SEARCH = "Grid Search"
     RANDOM_SAMPLING = "Random Sampling"
+    ADAPTIVE_SAMPLING = "Adaptive Sampling"
     FLOOD_FILL = "Flood Fill"
     CONTOUR_TRACING = "Contour Tracing"
 
@@ -263,7 +264,9 @@ class OperationalDomainSettingsModel(BaseModel):
 
     critical_temperature: bool = False
     algorithm: OperationalDomainAlgorithm = OperationalDomainAlgorithm.GRID_SEARCH
-    # Provide a base default; the validator below will adjust it based on the algorithm.
+    confidence_level: float = Field(default=0.99, gt=0, lt=1)
+    max_temperature: float = Field(default=400, ge=0, lt=2**64 / 100, description="Temperature ceiling [K]")
+    seed: int | None = Field(default=None, ge=0, lt=2**64)
     random_samples: PositiveInt = Field(
         default=DEFAULT_RANDOM_SAMPLES_BASE, ge=MIN_RANDOM_SAMPLES, le=MAX_RANDOM_SAMPLES
     )
@@ -302,12 +305,12 @@ class OperationalDomainSettingsModel(BaseModel):
             The validated OperationalDomainModel instance.
 
         Raises:
-            ValueError: If dimensions repeat or a requested axis or algorithm is incompatible.
+            ValueError: If dimensions repeat or a requested axis is incompatible.
         """
-        if (
-            "random_samples" not in self.model_fields_set
-            and self.algorithm == OperationalDomainAlgorithm.RANDOM_SAMPLING
-        ):
+        if "random_samples" not in self.model_fields_set and self.algorithm in {
+            OperationalDomainAlgorithm.RANDOM_SAMPLING,
+            OperationalDomainAlgorithm.ADAPTIVE_SAMPLING,
+        }:
             self.random_samples = DEFAULT_RANDOM_SAMPLES_RANDOM_SAMPLING
 
         if SweepDimension.NONE in {self.x_sweep.dimension, self.y_sweep.dimension}:
@@ -315,10 +318,6 @@ class OperationalDomainSettingsModel(BaseModel):
             raise ValueError(msg)
         if len(self.swept_dimensions) != (3 if self.is_3d else 2):
             msg = "Each active sweep dimension must be unique"
-            raise ValueError(msg)
-
-        if self.is_3d and self.algorithm == OperationalDomainAlgorithm.CONTOUR_TRACING:
-            msg = "Contour Tracing algorithm is not compatible with 3D sweeps (Z dimension != NONE)"
             raise ValueError(msg)
 
         if self.is_3d and any(

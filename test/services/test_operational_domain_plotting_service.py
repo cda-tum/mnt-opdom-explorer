@@ -13,12 +13,11 @@ from mpl_toolkits.mplot3d import Axes3D
 
 from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
 from mnt.ode.services import OperationalDomainPlottingService, PlottingError
+from mnt.pyfiction.sidb.simulation import parameter_point, sweep_parameter
 from mnt.pyfiction.sidb.simulation.logic import (
     critical_temperature_domain,
     operational_domain,
     operational_status,
-    parameter_point,
-    sweep_parameter,
 )
 
 if TYPE_CHECKING:
@@ -71,6 +70,18 @@ def test_plot_in_process_result(result: operational_domain) -> None:
     fig = OperationalDomainPlottingService.plot_operational_domain(result, OperationalDomainPlotOptions())
     assert fig is not None
     np.testing.assert_equal(fig.axes[0].lines[0].get_xydata(), [[3.0, 2.0]])
+
+
+def test_binary_worker_result(result: operational_domain, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fast path preserves physical axes, sparse coordinates and both status values."""
+    monkeypatch.setattr("mnt.ode.services.operational_domain_plotting_service._NUMPY_THRESHOLD", 1)
+    payload = OperationalDomainPlottingService.domain_bytes(result)
+    with np.load(io.BytesIO(payload), allow_pickle=False) as arrays:
+        assert arrays["operational status"].dtype == np.bool_
+    figure = OperationalDomainPlottingService.plot_bytes(payload, OperationalDomainPlotOptions())
+    operational, failed = figure.axes[0].lines
+    np.testing.assert_equal(operational.get_xydata(), [[3.0, 2.0]])
+    np.testing.assert_equal(failed.get_xydata(), [[5.0, 4.0]])
 
 
 def test_3d_csv() -> None:

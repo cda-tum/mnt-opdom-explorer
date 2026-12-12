@@ -43,7 +43,8 @@ def test_worker_outputs(tmp_path: Path, mode: str, *, temperature: bool) -> None
     assert process.returncode == 0, process.stderr
     if mode == "domain":
         assert "PROGRESS 0 Calculating operational domain..." in process.stdout.splitlines()
-        with (tmp_path / "domain.csv").open(encoding="utf-8", newline="") as handle:
+        assert "PROGRESS 100 9/9 parameter points" in process.stdout.splitlines()
+        with (tmp_path / "domain.bin").open(encoding="utf-8", newline="") as handle:
             rows = list(csv.DictReader(handle))
         # Interior of fiction's reference operational region for the SiQAD OR gate.
         assert len(rows) == 9
@@ -99,4 +100,4 @@ def test_invalid_settings_report_the_field(
 
     assert simulation_worker.main() == 1
     assert "Invalid simulation input at physical_simulation.engine:" in capsys.readouterr().err
-    assert not (tmp_path / "domain.csv").exists()
+    assert not (tmp_path / "domain.bin").exists()

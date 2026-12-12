@@ -12,7 +12,7 @@ from mnt.pyfiction.sidb.simulation.io import (
     write_critical_temperature_domain_to_string,
     write_operational_domain_to_string,
 )
-from mnt.pyfiction.sidb.simulation.logic import critical_temperature_domain
+from mnt.pyfiction.sidb.simulation.logic import critical_temperature_domain, operational_domain
 
 from ..models import OperationalDomainPlotOptions, SweepDimension
 
@@ -34,6 +34,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Below this size CSV is cheaper than importing NumPy in a fresh simulation process.
+_NUMPY_THRESHOLD = 65_536
+
 
 class PlottingError(Exception):
     """Custom exception for errors during plotting."""
@@ -48,12 +51,6 @@ class OperationalDomainPlottingService:
         SweepDimension.MU_MINUS: r"$\mu_{-}$ [eV]",
     }
 
-    _COLUMN_MAP: ClassVar[Mapping[SweepDimension, str]] = {
-        SweepDimension.EPSILON_R: "epsilon_r",
-        SweepDimension.LAMBDA_TF: "lambda_tf",
-        SweepDimension.MU_MINUS: "mu_minus",
-    }
-
     @staticmethod
     def domain_csv(domain: OperationalDomainResultType) -> str:
         """Serialize a native domain using fiction's numeric operational status tags.
@@ -66,6 +63,24 @@ class OperationalDomainPlottingService:
         return write_operational_domain_to_string(domain)
 
     @staticmethod
+    def domain_bytes(domain: OperationalDomainResultType) -> bytes:
+        """Encode a worker result, keeping only sampled points in either format.
+
+        Returns:
+            Named NumPy arrays for large status domains, otherwise fiction's UTF-8 CSV.
+        """
+        if not isinstance(domain, operational_domain) or len(domain) < _NUMPY_THRESHOLD:
+            return OperationalDomainPlottingService.domain_csv(domain).encode()
+        import numpy as np  # noqa: PLC0415 - Avoid NumPy startup for short jobs.
+
+        coordinates, status = domain.to_numpy()
+        columns = {domain.get_dimension(i).name.lower(): values for i, values in enumerate(coordinates.T)}
+        columns["operational status"] = status
+        buffer = io.BytesIO()
+        np.savez(buffer, allow_pickle=False, **columns)
+        return buffer.getvalue()
+
+    @staticmethod
     def plot_operational_domain(
         domain: OperationalDomainResultType, plot_options: OperationalDomainPlotOptions
     ) -> Figure:
@@ -74,8 +89,30 @@ class OperationalDomainPlottingService:
         Returns:
             The operational or temperature figure.
         """
-        data = OperationalDomainPlottingService.domain_csv(domain)
-        return OperationalDomainPlottingService.plot_csv(data.encode(), plot_options)
+        data = OperationalDomainPlottingService.domain_bytes(domain)
+        return OperationalDomainPlottingService.plot_bytes(data, plot_options)
+
+    @staticmethod
+    def _columns(options: OperationalDomainPlotOptions) -> list[str]:
+        names = [options.x_param.name.lower(), options.y_param.name.lower(), "operational status"]
+        if options.z_param is not None:
+            names.append(options.z_param.name.lower())
+        return names
+
+    @staticmethod
+    def plot_bytes(payload: bytes, plot_options: OperationalDomainPlotOptions) -> Figure:
+        """Render a worker result on the plotting thread.
+
+        Returns:
+            A figure in the requested axis order.
+        """
+        if not payload.startswith(b"PK\x03\x04"):  # NPZ is a ZIP archive.
+            return OperationalDomainPlottingService.plot_csv(payload, plot_options)
+        import numpy as np  # noqa: PLC0415
+
+        with np.load(io.BytesIO(payload), allow_pickle=False) as arrays:
+            data = np.vstack([arrays[name] for name in OperationalDomainPlottingService._columns(plot_options)])
+        return OperationalDomainPlottingService._generate_plot_figure(data, plot_options, has_temperature=False)
 
     @staticmethod
     def plot_csv(source: bytes | Path, plot_options: OperationalDomainPlotOptions) -> Figure:
@@ -90,12 +127,7 @@ class OperationalDomainPlottingService:
         import numpy as np  # noqa: PLC0415 - A domain worker only needs the native CSV writer.
 
         try:
-            columns = OperationalDomainPlottingService._COLUMN_MAP
-            x, y = columns[plot_options.x_param], columns[plot_options.y_param]
-            z = columns[plot_options.z_param] if plot_options.z_param is not None else None
-            requested = [x, y, "operational status"]
-            if z is not None:
-                requested.append(z)
+            requested = OperationalDomainPlottingService._columns(plot_options)
             with (
                 io.TextIOWrapper(io.BytesIO(source), encoding="utf-8-sig", newline="")
                 if isinstance(source, bytes)
@@ -246,7 +278,7 @@ class OperationalDomainPlottingService:
     def _generate_plot_figure(
         data: NpFloatArray, plot_options: OperationalDomainPlotOptions, *, has_temperature: bool
     ) -> Figure:
-        """Plot CSV columns in the user's axis order, followed by any depth and temperature data."""
+        """Plot sample columns in the user's axis order, followed by any depth and temperature data."""
         import numpy as np  # noqa: PLC0415
         from matplotlib.figure import Figure  # noqa: PLC0415
 
