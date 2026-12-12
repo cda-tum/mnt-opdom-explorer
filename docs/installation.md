@@ -45,4 +45,4 @@ The lockfile pins the dependencies used by the checkout. The repository also inc
 
 ## 3D graphics
 
-Interactive rotation uses PyQtGraph and PyOpenGL. The application checks the graphics context provided by Qt. If a suitable context is unavailable, the results page offers the sampled Z values as individual slices. Two-dimensional plots and point inspection work without a GPU.
+Interactive rotation uses PyQtGraph and PyOpenGL. The application checks that PyOpenGL can use the graphics context provided by Qt. On Windows, Qt can use a separate software driver that PyOpenGL cannot access. If a suitable context is unavailable, the results page offers the sampled Z values as individual slices. Two-dimensional plots and point inspection work without a GPU.

@@ -17,7 +17,7 @@ from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
 from mnt.ode.services.operational_domain_plotting_service import DomainPlot
 from mnt.ode.views.domain_cloud import DomainCloud, coordinate_colors
 from mnt.ode.views.domain_plot import DomainSlices
-from mnt.ode.views.operational_domain import _three_dimensional_plot
+from mnt.ode.views.operational_domain import _supports_opengl, _three_dimensional_plot
 
 
 def test_calculate_colors() -> None:
@@ -50,16 +50,20 @@ def test_native_rendering() -> None:
     elif sys.platform in {"win32", "darwin"}:
         env.pop("QT_QPA_PLATFORM", None)
     subprocess.run(command, check=True, env=env, timeout=60)  # noqa: S603 - Fixed test module in an isolated interpreter.
+    if sys.platform == "win32":
+        # Reproduce the Qt software driver used by headless Windows runners.
+        env["QT_OPENGL"] = "software"
+        subprocess.run(command, check=True, env=env, timeout=60)  # noqa: S603 - Same isolated interpreter.
 
 
 def _render_twice() -> None:
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app = QApplication([])
     context = QOpenGLContext.globalShareContext()
-    available = context is not None and context.isValid() and context.format().version() >= (2, 1)
+    available = context is not None and _supports_opengl(context)
     if os.environ.get("CI") and app.platformName() == "xcb":
         assert available, "The virtual X display must provide a Mesa OpenGL context"
-    print(app.platformName(), context.format().version() if context is not None else None, flush=True)
+    print(app.platformName(), context.format().version() if context is not None else None, available, flush=True)
     options = OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS)
     x, y, z = np.meshgrid(np.linspace(1.0, 9.0, 12), np.linspace(1.0, 8.0, 12), np.linspace(-0.4, -0.2, 12))
     x, y, z = x.ravel(), y.ravel(), z.ravel()

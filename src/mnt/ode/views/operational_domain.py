@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+from functools import cache
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QOpenGLContext
+from PyQt6.QtGui import QOffscreenSurface, QOpenGLContext
 from PyQt6.QtWidgets import (
     QPushButton,
     QSizePolicy,
@@ -33,15 +34,41 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+@cache
+def _supports_opengl(shared: QOpenGLContext) -> bool:
+    """Check once per Qt share group whether PyOpenGL sees the same current context."""
+    if not shared.isValid() or shared.format().version() < (2, 1):
+        return False
+
+    from OpenGL import platform  # noqa: PLC0415 - Only needed for 3D rendering.
+
+    # Qt on Windows can load opengl32sw.dll while PyOpenGL uses opengl32.dll.
+    # A valid Qt version alone would still leave PyOpenGL without a current context.
+    probe = QOpenGLContext()
+    probe.setFormat(shared.format())
+    probe.setShareContext(shared)
+    if not probe.create():
+        return False
+    surface = QOffscreenSurface()
+    surface.setFormat(probe.format())
+    surface.create()
+    if not surface.isValid() or not probe.makeCurrent(surface):
+        return False
+    try:
+        return bool(platform.GetCurrentContext())  # ty: ignore[missing-attribute] (installed by PyOpenGL at runtime)
+    finally:
+        probe.doneCurrent()
+
+
 def _three_dimensional_plot(data: DomainPlot) -> QWidget:
     context = QOpenGLContext.globalShareContext()
-    if context is not None and context.isValid() and context.format().version() >= (2, 1):
-        try:
+    try:
+        if context is not None and _supports_opengl(context):
             from .domain_cloud import cloud_widget  # noqa: PLC0415 - 2D plotting does not require OpenGL.
 
             return cloud_widget(data)
-        except Exception:
-            logger.exception("Could not initialize the OpenGL plot. Showing sampled slices.")
+    except Exception:
+        logger.exception("Could not initialize the OpenGL plot. Showing sampled slices.")
     from .domain_plot import DomainSlices  # noqa: PLC0415
 
     return DomainSlices(data)
