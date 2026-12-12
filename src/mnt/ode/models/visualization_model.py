@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from .layout_model import SiDBChargeLayoutType  # noqa: TC001 - Needed for Pydantic Field type
-from .result_model import OperationalStatus  # noqa: TC001 - Needed for Pydantic Field type
 from .settings_model import SweepDimension
 
 
@@ -32,21 +30,6 @@ class LayoutVisualizationOptions(BaseModel):
     figsize_width: int = Field(default=12, description="Figure width in inches")
     figsize_height: int = Field(default=12, description="Figure height in inches")
     figure_dpi: int = Field(default=100, description="Figure resolution in dots per inch")
-
-
-class ChargeLayoutVisualizationConfiguration(BaseModel):
-    """Information about charge layouts being visualized."""
-
-    # Allow arbitrary types, enabling the use of pyfiction's untyped objects
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    charge_layout: SiDBChargeLayoutType | None = Field(default=None, description="Layout with charge states to display")
-    operational_status: OperationalStatus | None = Field(default=None, description="Overall operational status")
-    kink_induced_operational_status: OperationalStatus | None = Field(
-        default=None, description="Operational status considering only kinks"
-    )
-    binary_input_string: str | None = Field(default=None, description="Binary string representing the input state")
-    parameter_point: tuple[float, float] | None = Field(default=None, description="Parameter point to highlight")
 
 
 class OperationalDomainPlotOptions(BaseModel):

@@ -33,6 +33,8 @@ jobs:
             windows-11-arm,
           ]
     runs-on: ${{ matrix.os }}
+    env:
+      UV_PYTHON_ARCH: ${{ matrix.os == 'windows-11-arm' && 'aarch64' || '' }}
     permissions:
       contents: read
     steps:
@@ -48,10 +50,19 @@ jobs:
           save-cache: false
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
-      - name: Run the installed GUI from the release wheel
+      - if: github.event_name == 'pull_request' && runner.os == 'Windows'
+        uses: munich-quantum-toolkit/workflows/.github/actions/setup-msvc@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+      - if: github.event_name == 'pull_request'
+        uses: cda-tum/setup-z3@0401375ea1e34d77ef35bbeb634f6203f3bcde60 # v1.7.3
+        with:
+          version: 5.1.0
+      - name: Run the PR wheel with its locked dependencies
+        if: github.event_name == 'pull_request'
         env:
-          # mnt.pyfiction 0.8.0 only publishes an x64 wheel for Windows.
-          UV_PYTHON_ARCH: ${{ matrix.os == 'windows-11-arm' && 'x86_64' || '' }}
+          CMAKE_GENERATOR: Ninja
+        run: uvx --python 3.14 nox --download-python always -s wheel -- --locked
+      - name: Run the release wheel with dependencies from PyPI
+        if: github.event_name != 'pull_request'
         run: uvx --python 3.14 nox --download-python always -s wheel
 
   publish:

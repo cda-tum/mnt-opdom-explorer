@@ -1,55 +1,41 @@
-"""Service for running SiDB simulations for a single parameter point."""
+"""Simulate every encoded input layout at a selected parameter point."""
 
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
-from mnt.pyfiction import (
-    automatic_base_number_detection,
-    bdl_input_iterator_100,
-    bdl_input_iterator_111,
-    can_positive_charges_occur,
-    exhaustive_ground_state_simulation,
-    is_operational_params,
+from mnt.pyfiction.sidb.simulation.analysis import can_positive_charges_occur
+from mnt.pyfiction.sidb.simulation.engines import exhaustive_ground_state_simulation, quickexact, quicksim
+from mnt.pyfiction.sidb.simulation.logic import (
+    generate_bdl_input_pattern_layouts,
     kink_induced_non_operational_input_patterns,
     operational_input_patterns,
-    operational_status,
-    quickexact,
-    quickexact_params,
-    quicksim,
-    quicksim_params,
-    sidb_100_lattice,
-    sidb_111_lattice,
-    sidb_simulation_parameters,
 )
 
-from ..models import (
-    ApplicationSettingsModel,
-    LayoutModel,
-    OperationalCondition,
-    SettingsToSymbols,
-    SimulationEngine,
-    SimulationPointResultType,
-    SimulationSweepPointType,
-    SinglePointResult,
-    SweepDimension,
-)
-from .gate_specification import gate_specification, input_iterator_params
+from ..models import OperationalCondition, SimulationEngine, SinglePointResult
+from .gate_specification import gate_specification
+from .simulation_parameters import operational_parameters, physical_parameters
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from mnt.pyfiction.sidb import sidb_layout
+    from mnt.pyfiction.sidb.simulation import sidb_simulation_result
+
+    from ..models import ApplicationSettingsModel, LayoutModel, SimulationSweepPointType
 
 logger = logging.getLogger(__name__)
 
 
 class SimulationError(Exception):
-    """Custom exception for errors during simulation."""
+    """The selected gate cannot be simulated."""
 
 
 class SimulationService:
-    """Handles running simulations for a single parameter point."""
+    """Run a point simulation inside the native worker."""
 
     @staticmethod
     def run_simulation_at_point(
@@ -58,115 +44,59 @@ class SimulationService:
         parameter_point: SimulationSweepPointType,
         progress_callback: Callable[[int, str], None] | None = None,
     ) -> SinglePointResult:
-        """Runs simulations for all input patterns at a single parameter point.
-
-        Args:
-            layout_model: The layout model containing the base SiDB layout.
-            settings: The application settings containing simulation parameters.
-            parameter_point: The specific parameter values (epsilon_r, lambda_tf, mu_minus)
-                             for this simulation run.
-            progress_callback: An optional callback function to report progress (percentage, message).
+        """Calculate ground states and operationality for every input pattern.
 
         Returns:
-            A SinglePointResult object containing the results and status.
+            The native states and operationality for each input in pattern order.
 
         Raises:
-            SimulationError: If the simulation engine function is not assigned or layout type is unsupported.
+            SimulationError: If the gate function or wire encoding cannot be applied.
         """
-        logger.info("Starting simulation for parameter point: %s", parameter_point)
-
-        if layout_model.sidb_layout is None:
-            msg = "Layout object is missing in LayoutModel."
-            raise SimulationError(msg)
-
-        if isinstance(layout_model.sidb_layout, sidb_100_lattice):
-            bdl_iterator_type = bdl_input_iterator_100
-        elif isinstance(layout_model.sidb_layout, sidb_111_lattice):
-            bdl_iterator_type = bdl_input_iterator_111
-        else:
-            msg = "Unsupported layout type for BDL iterator."
-            raise SimulationError(msg)
-
+        layout = layout_model.sidb_layout
+        engine = settings.physical_simulation.engine
+        physics = physical_parameters(settings, parameter_point, base=2 if engine == SimulationEngine.QUICKSIM else 3)
         try:
-            target = gate_specification(layout_model.sidb_layout, settings.gate_function.boolean_function)
-            bdl_params = input_iterator_params(layout_model.sidb_layout, settings.gate_function.input_signal_encoding)
+            target = gate_specification(layout, settings.gate_function.boolean_function)
+            params = operational_parameters(layout, settings, physics)
         except ValueError as exc:
             raise SimulationError(str(exc)) from exc
 
-        physical = settings.physical_simulation
-        engine_choice = physical.engine
-        sim_params = sidb_simulation_parameters()
-        sim_params.base = 2 if engine_choice == SimulationEngine.QUICKSIM else 3
-        sim_params.epsilon_r = parameter_point.get(SweepDimension.EPSILON_R, physical.epsilon_r)
-        sim_params.lambda_tf = parameter_point.get(SweepDimension.LAMBDA_TF, physical.lambda_tf)
-        sim_params.mu_minus = parameter_point.get(SweepDimension.MU_MINUS, physical.mu_minus)
+        positive = can_positive_charges_occur(layout, **physics)
+        simulate = {
+            SimulationEngine.QUICKEXACT: quickexact,
+            SimulationEngine.EXGS: exhaustive_ground_state_simulation,
+            SimulationEngine.QUICKSIM: quicksim,
+        }[engine]
+        inputs = generate_bdl_input_pattern_layouts(
+            layout,
+            threshold_bdl_interdistance=params["threshold_bdl_interdistance"],
+            input_bdl_config=params["input_bdl_config"],
+        )
 
-        positive_charges = can_positive_charges_occur(layout_model.sidb_layout, sim_params)
-        if positive_charges:
-            logger.warning("Positive charges may occur for parameter point: %s", parameter_point)
-
-        iterator = bdl_iterator_type(layout_model.sidb_layout, bdl_params)
-        num_input_patterns = 2 ** iterator.num_input_pairs()
-
-        if engine_choice == SimulationEngine.QUICKEXACT:
-            engine_params = quickexact_params()
-            engine_params.simulation_parameters = sim_params
-            engine_params.base_number_detection = automatic_base_number_detection.ON
-            engine_func = quickexact
-        elif engine_choice == SimulationEngine.EXGS:
-            engine_params = sim_params
-            engine_func = exhaustive_ground_state_simulation
-        elif engine_choice == SimulationEngine.QUICKSIM:
-            engine_params = quicksim_params()
-            engine_params.simulation_parameters = sim_params
-            engine_func = quicksim
-        else:
-            msg = f"Unsupported simulation engine: {engine_choice}"
-            raise SimulationError(msg)
-
-        simulation_results: dict[int, SimulationPointResultType | None] = {}
-        for index in range(num_input_patterns):
+        def simulate_input(index: int, pattern: sidb_layout) -> sidb_simulation_result | None:
             try:
-                # fiction 0.8.0 ground states share their input layout; advancing the iterator changes its sites.
-                pattern_layout = iterator[index].get_layout().clone()
-                simulation_results[index] = engine_func(pattern_layout, engine_params)
+                return simulate(pattern, **physics)
             except Exception:
                 logger.exception("Simulation failed for input pattern %d at point %s", index, parameter_point)
-                simulation_results[index] = None
-            if progress_callback:
-                completed = index + 1
-                progress_callback(
-                    100 * completed // num_input_patterns,
-                    f"Simulating input pattern {completed}/{num_input_patterns}...",
-                )
+                return None
 
-        is_op_params = is_operational_params()
-        is_op_params.input_bdl_iterator_params = bdl_params
-        is_op_params.op_condition = SettingsToSymbols.OP_CONDITION_MAP[
-            settings.operational_domain.operational_condition
-        ]
-        is_op_params.simulation_parameters = sim_params
-        is_op_params.sim_engine = SettingsToSymbols.ENGINE_MAP[engine_choice]
+        # ExGS releases the GIL and exhaustively enumerates states for each independent input.
+        pool = ThreadPoolExecutor() if engine == SimulationEngine.EXGS else nullcontext()
+        results: list[sidb_simulation_result | None] = []
+        with pool as executor:
+            indices = range(len(inputs))
+            states = executor.map(simulate_input, indices, inputs) if executor else map(simulate_input, indices, inputs)
+            for completed, state in enumerate(states, 1):
+                results.append(state)
+                if progress_callback:
+                    progress_callback(
+                        100 * completed // len(inputs), f"Simulating input pattern {completed}/{len(inputs)}..."
+                    )
 
-        patterns = (
-            set() if positive_charges else operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
-        )
-        kink_induced_patterns = (
-            kink_induced_non_operational_input_patterns(layout_model.sidb_layout, target, is_op_params)
+        operational = () if positive else operational_input_patterns(layout, target, **params)
+        kinks = (
+            kink_induced_non_operational_input_patterns(layout, target, **params)
             if settings.operational_domain.operational_condition == OperationalCondition.REJECT_KINKS
-            else set()
+            else ()
         )
-        operational_patterns = {
-            i: operational_status.OPERATIONAL if i in patterns else operational_status.NON_OPERATIONAL
-            for i in range(num_input_patterns)
-        }
-
-        logger.info("Finished all simulations for parameter point: %s", parameter_point)
-
-        return SinglePointResult(
-            parameter_point=parameter_point,
-            results=simulation_results,
-            operational_patterns=operational_patterns,
-            kink_induced_patterns=kink_induced_patterns,
-            positive_charges_occurred=positive_charges,
-        )
+        return SinglePointResult(tuple(results), frozenset(operational), frozenset(kinks))

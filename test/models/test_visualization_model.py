@@ -6,12 +6,10 @@ import pytest
 from pydantic import ValidationError
 
 from mnt.ode.models import (
-    ChargeLayoutVisualizationConfiguration,
     LayoutVisualizationOptions,
     OperationalDomainPlotOptions,
     SweepDimension,
 )
-from mnt.pyfiction import charge_distribution_surface_100, operational_status
 
 # --- Tests for LayoutVisualizationOptions ---
 
@@ -58,63 +56,6 @@ def test_visualization_options_valid_override() -> None:
 
     # Check a default value remains unchanged
     assert options.positive_charge_color == "#E34857"
-
-
-# --- Tests for ChargeLayoutVisualizationConfiguration ---
-
-
-@pytest.fixture
-def charge_layout() -> charge_distribution_surface_100:
-    """Provides a mock charge layout object.
-
-    Returns:
-        A charge distribution surface object.
-    """
-    return charge_distribution_surface_100()
-
-
-def test_plot_status_info_defaults() -> None:
-    """Test default values for PlotStatusInfo."""
-    status = ChargeLayoutVisualizationConfiguration()
-    assert status.charge_layout is None
-    assert status.operational_status is None
-    assert status.kink_induced_operational_status is None
-    assert status.binary_input_string is None
-    assert status.parameter_point is None
-
-
-def test_plot_status_info_valid(charge_layout: charge_distribution_surface_100) -> None:
-    """Test valid instantiation of PlotStatusInfo."""
-    status = ChargeLayoutVisualizationConfiguration(
-        charge_layout=charge_layout,
-        operational_status=operational_status.OPERATIONAL,
-        kink_induced_operational_status=operational_status.NON_OPERATIONAL,
-        binary_input_string="101",
-        parameter_point=(1.2, -0.3),
-    )
-    assert status.charge_layout is charge_layout
-    assert status.operational_status == operational_status.OPERATIONAL
-    assert status.kink_induced_operational_status == operational_status.NON_OPERATIONAL
-    assert status.binary_input_string == "101"
-    assert status.parameter_point == (1.2, -0.3)
-
-
-def test_plot_status_info_partial() -> None:
-    """Test instantiation with only some optional values."""
-    status = ChargeLayoutVisualizationConfiguration(binary_input_string="01")
-    assert status.charge_layout is None
-    assert status.operational_status is None
-    assert status.binary_input_string == "01"
-
-
-def test_plot_status_info_invalid_type() -> None:
-    """Test ValidationError for incorrect type (e.g., for parameter_point)."""
-    with pytest.raises(ValidationError):
-        ChargeLayoutVisualizationConfiguration(parameter_point="not a tuple")
-
-    with pytest.raises(ValidationError):
-        # Example: operational_status expects a specific enum member or None
-        ChargeLayoutVisualizationConfiguration(operational_status="OPERATIONAL_STRING")
 
 
 # --- Tests for OperationalDomainPlotOptions ---

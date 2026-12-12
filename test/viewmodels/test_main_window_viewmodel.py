@@ -17,6 +17,7 @@ from mnt.ode.tasks import PlotOperationalDomainTask
 from mnt.ode.viewmodels.main_window import MainWindowViewModel
 from mnt.ode.viewmodels.operational_domain import OperationalDomainViewModel
 from mnt.ode.views.main_window import MainWindow
+from mnt.pyfiction.sidb import sidb_layout
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
@@ -50,7 +51,7 @@ def test_retired_layout_preview_cannot_publish(
     first.touch()
     vm.welcome_vm.select_file(str(first))
     load = pool.start.call_args.args[0]
-    load.signals.finished.emit(LayoutModel(source_file_path=first, sidb_layout=None), str(first), "")
+    load.signals.finished.emit(LayoutModel(source_file_path=first, sidb_layout=sidb_layout()), str(first), "")
     qtbot.waitUntil(lambda: pool.start.call_count == 2)
     preview = pool.start.call_args.args[0]
     if close:
@@ -73,7 +74,9 @@ def test_preview_failure_can_retry(window: tuple[MainWindow, MainWindowViewModel
     widget, vm, pool = window
     vm.load_sqd_file("layout.sqd")
     load = pool.start.call_args.args[0]
-    load.signals.finished.emit(LayoutModel(source_file_path=Path("layout.sqd"), sidb_layout=None), "layout.sqd", "")
+    load.signals.finished.emit(
+        LayoutModel(source_file_path=Path("layout.sqd"), sidb_layout=sidb_layout()), "layout.sqd", ""
+    )
     qtbot.waitUntil(lambda: pool.start.call_count == 2)
     preview = pool.start.call_args.args[0]
     preview.signals.finished.emit(0, None, "")
@@ -99,7 +102,7 @@ def test_retired_file_cannot_select_gate_for_replacement(window: tuple[MainWindo
 
     vm.go_to_welcome()
     vm.load_sqd_file("replacement_NOR.sqd")
-    load.signals.finished.emit(LayoutModel(source_file_path=old, sidb_layout=None), str(old), "")
+    load.signals.finished.emit(LayoutModel(source_file_path=old, sidb_layout=sidb_layout()), str(old), "")
     assert pool.start.call_count == 2
     assert not vm.current_file_name
     assert vm.is_busy
@@ -114,7 +117,9 @@ def prepared_window(
     _, vm, pool = window
     vm.load_sqd_file("layout.sqd")
     load = pool.start.call_args.args[0]
-    load.signals.finished.emit(LayoutModel(source_file_path=Path("layout.sqd"), sidb_layout=None), "layout.sqd", "")
+    load.signals.finished.emit(
+        LayoutModel(source_file_path=Path("layout.sqd"), sidb_layout=sidb_layout()), "layout.sqd", ""
+    )
     qtbot.waitUntil(lambda: pool.start.call_count == 2)
     preview = pool.start.call_args.args[0]
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>'
