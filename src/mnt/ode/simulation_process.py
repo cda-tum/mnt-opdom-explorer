@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class NativeSimulationProcess(QObject):
     """Run one calculation at a time and own its input snapshot and outputs."""
 
-    domain_ready = pyqtSignal(object, arguments=[])  # CSV bytes
+    domain_ready = pyqtSignal(object, arguments=[])  # domain bytes
     point_ready = pyqtSignal(list, arguments=[])  # one SVG (or None) per input pattern
     progress = pyqtSignal(int, str, arguments=[])
     failed = pyqtSignal(str, arguments=[])
@@ -111,9 +111,9 @@ class NativeSimulationProcess(QObject):
 
         try:
             if self._operation == "domain":
-                csv = (job / "domain.csv").read_bytes()
+                payload = (job / "domain.npz").read_bytes()
                 self._release()
-                self.domain_ready.emit(csv)
+                self.domain_ready.emit(payload)
             else:
                 count = int((job / "patterns.json").read_text(encoding="utf-8"))
                 paths = (job / f"{i}.svg" for i in range(count))

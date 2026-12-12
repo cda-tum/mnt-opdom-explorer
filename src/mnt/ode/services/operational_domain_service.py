@@ -4,24 +4,27 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from mnt.pyfiction.sidb.simulation.logic import (
-    critical_temperature_domain_contour_tracing,
-    critical_temperature_domain_flood_fill,
-    critical_temperature_domain_grid_search,
-    critical_temperature_domain_random_sampling,
-    operational_domain_contour_tracing,
-    operational_domain_flood_fill,
-    operational_domain_grid_search,
-    operational_domain_random_sampling,
-    operational_domain_value_range,
-)
+from mnt.pyfiction.sidb.simulation import logic
 
-from ..models import OperationalDomainAlgorithm, SettingsToSymbols, SweepDimension
+from ..models import OperationalDomainAlgorithm as Algorithm
+from ..models import OperationalDomainSettingsModel, SettingsToSymbols, SweepDimension
 from .gate_specification import gate_specification
-from .simulation_parameters import operational_parameters, physical_parameters
+from .simulation_parameters import OperationalParameters, operational_parameters, physical_parameters
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..models import ApplicationSettingsModel, LayoutModel, OperationalDomainResultType
+
+
+class _DomainParameters(OperationalParameters):
+    sweep_dimensions: list[logic.operational_domain_value_range]
+    on_progress: Callable[[str, int, int], None] | None
+
+
+class _TemperatureParameters(_DomainParameters):
+    confidence_level: float
+    max_temperature: float
 
 
 class OperationalDomainError(Exception):
@@ -33,9 +36,16 @@ class OperationalDomainService:
 
     @staticmethod
     def calculate_operational_domain(
-        layout_model: LayoutModel, settings: ApplicationSettingsModel
+        layout_model: LayoutModel,
+        settings: ApplicationSettingsModel,
+        on_progress: Callable[[str, int, int], None] | None = None,
     ) -> OperationalDomainResultType:
         """Calculate the configured domain.
+
+        Args:
+            layout_model: The loaded gate.
+            settings: The selected search and physics.
+            on_progress: Native worker callback receiving task, completed count and total (zero if unknown).
 
         Returns:
             A native domain containing operational statuses and any requested temperatures.
@@ -44,12 +54,14 @@ class OperationalDomainService:
             OperationalDomainError: If the configuration or native search fails.
         """
         layout = layout_model.sidb_layout
-        config = settings.operational_domain
         try:
+            config = OperationalDomainSettingsModel.model_validate(
+                settings.operational_domain.model_dump(warnings=False)
+            )
             target = gate_specification(layout, settings.gate_function.boolean_function)
             params = operational_parameters(layout, settings, physical_parameters(settings, {}, base=2))
             axes = [
-                operational_domain_value_range(
+                logic.operational_domain_value_range(
                     SettingsToSymbols.SWEEP_DIM_MAP[sweep.dimension],
                     sweep.parameter_range.min_val,
                     sweep.parameter_range.max_val,
@@ -58,41 +70,36 @@ class OperationalDomainService:
                 for sweep in (config.x_sweep, config.y_sweep, config.z_sweep)
                 if sweep.dimension != SweepDimension.NONE
             ]
-            if not axes:
-                msg = "At least one sweep dimension is required."
-                raise OperationalDomainError(msg)  # noqa: TRY301
-            if config.algorithm == OperationalDomainAlgorithm.CONTOUR_TRACING and len(axes) > 2:
-                msg = "Contour Tracing algorithm is not compatible with 3D sweeps."
-                raise OperationalDomainError(msg)  # noqa: TRY301
-            if config.algorithm == OperationalDomainAlgorithm.GRID_SEARCH:
-                grid = (
-                    critical_temperature_domain_grid_search
-                    if config.critical_temperature
-                    else operational_domain_grid_search
-                )
-                return grid(layout, target, sweep_dimensions=axes, **params)
-            searches = {
-                OperationalDomainAlgorithm.RANDOM_SAMPLING: (
-                    operational_domain_random_sampling,
-                    critical_temperature_domain_random_sampling,
+            common = _DomainParameters(**params, sweep_dimensions=axes, on_progress=on_progress)
+            thermal = _TemperatureParameters(
+                **common, confidence_level=config.confidence_level, max_temperature=config.max_temperature
+            )
+            if config.algorithm == Algorithm.GRID_SEARCH:
+                if config.critical_temperature:
+                    return logic.critical_temperature_domain_grid_search(layout, target, **thermal)
+                return logic.operational_domain_grid_search(layout, target, **common)
+
+            search, temperature_search = {
+                Algorithm.RANDOM_SAMPLING: (
+                    logic.operational_domain_random_sampling,
+                    logic.critical_temperature_domain_random_sampling,
                 ),
-                OperationalDomainAlgorithm.FLOOD_FILL: (
-                    operational_domain_flood_fill,
-                    critical_temperature_domain_flood_fill,
+                Algorithm.ADAPTIVE_SAMPLING: (
+                    logic.operational_domain_adaptive_sampling,
+                    logic.critical_temperature_domain_adaptive_sampling,
                 ),
-                OperationalDomainAlgorithm.CONTOUR_TRACING: (
-                    operational_domain_contour_tracing,
-                    critical_temperature_domain_contour_tracing,
+                Algorithm.FLOOD_FILL: (
+                    logic.operational_domain_flood_fill,
+                    logic.critical_temperature_domain_flood_fill,
                 ),
-            }
-            if config.algorithm not in searches:
-                msg = f"Unknown operational domain algorithm: {config.algorithm}"
-                raise OperationalDomainError(msg)  # noqa: TRY301
-            ordinary, temperature = searches[config.algorithm]
-            search = temperature if config.critical_temperature else ordinary
-            return search(layout, target, config.random_samples, sweep_dimensions=axes, **params)
-        except OperationalDomainError:
-            raise
+                Algorithm.CONTOUR_TRACING: (
+                    logic.operational_domain_contour_tracing,
+                    logic.critical_temperature_domain_contour_tracing,
+                ),
+            }[config.algorithm]
+            if config.critical_temperature:
+                return temperature_search(layout, target, config.random_samples, seed=config.seed, **thermal)
+            return search(layout, target, config.random_samples, seed=config.seed, **common)
         except Exception as exc:
             msg = f"Operational domain calculation failed: {exc}"
             raise OperationalDomainError(msg) from exc

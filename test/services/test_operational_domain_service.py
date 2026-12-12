@@ -8,6 +8,7 @@ import pytest
 
 from mnt.ode.models import (
     ApplicationSettingsModel,
+    BooleanFunction,
     InputSignalEncoding,
     LayoutModel,
     OperationalCondition,
@@ -18,16 +19,15 @@ from mnt.ode.models import (
     SweepDimensionModel,
 )
 from mnt.ode.services import OperationalDomainError, OperationalDomainService
-from mnt.pyfiction.sidb.simulation import sidb_simulation_engine
+from mnt.pyfiction.sidb.simulation import sidb_simulation_engine, sweep_parameter
 from mnt.pyfiction.sidb.simulation.logic import (
     critical_temperature_domain,
     input_bdl_configuration,
     operational_condition,
     operational_domain,
-    sweep_parameter,
 )
 
-MODULE_PATH = "mnt.ode.services.operational_domain_service"
+MODULE_PATH = "mnt.pyfiction.sidb.simulation.logic"
 
 
 @pytest.mark.parametrize("temperature", [False, True])
@@ -36,6 +36,7 @@ MODULE_PATH = "mnt.ode.services.operational_domain_service"
     [
         (OperationalDomainAlgorithm.GRID_SEARCH, "grid_search"),
         (OperationalDomainAlgorithm.RANDOM_SAMPLING, "random_sampling"),
+        (OperationalDomainAlgorithm.ADAPTIVE_SAMPLING, "adaptive_sampling"),
         (OperationalDomainAlgorithm.FLOOD_FILL, "flood_fill"),
         (OperationalDomainAlgorithm.CONTOUR_TRACING, "contour_tracing"),
     ],
@@ -46,7 +47,12 @@ def test_native_search(
     """Dispatch each ordinary and temperature search with its selected physics, axes and sample budget."""
     settings = ApplicationSettingsModel(
         operational_domain=OperationalDomainSettingsModel(
-            algorithm=algorithm, random_samples=7, critical_temperature=temperature
+            algorithm=algorithm,
+            random_samples=7,
+            seed=0,
+            critical_temperature=temperature,
+            confidence_level=0.96,
+            max_temperature=19.5,
         )
     )
     settings.physical_simulation.engine = SimulationEngine.QUICKSIM
@@ -65,6 +71,16 @@ def test_native_search(
     assert len(truth_tables) == 1
     assert truth_tables[0].num_vars() == 2
     assert samples == ([] if algorithm == OperationalDomainAlgorithm.GRID_SEARCH else [7])
+    if algorithm == OperationalDomainAlgorithm.GRID_SEARCH:
+        assert "seed" not in params
+    else:
+        assert params["seed"] == 0
+    if temperature:
+        assert params["confidence_level"] == pytest.approx(0.96)
+        assert params["max_temperature"] == pytest.approx(19.5)
+    else:
+        assert "confidence_level" not in params
+        assert "max_temperature" not in params
     assert params["sim_engine"] == sidb_simulation_engine.QUICKSIM
     assert params["op_condition"] == operational_condition.REJECT_KINKS
     assert params["input_bdl_config"] == input_bdl_configuration.PERTURBER_ABSENCE_ENCODED
@@ -89,17 +105,42 @@ def test_invalid_search_configuration(gate_layout: LayoutModel) -> None:
     """Catch invalid mutable settings before handing them to pyfiction."""
     settings = ApplicationSettingsModel()
     config = settings.operational_domain
+    config.y_sweep.dimension = config.x_sweep.dimension
+    with pytest.raises(OperationalDomainError, match="Each active sweep dimension must be unique"):
+        OperationalDomainService.calculate_operational_domain(gate_layout, settings)
+
+
+@pytest.mark.parametrize("temperature", [False, True])
+@pytest.mark.parametrize(
+    "algorithm", [OperationalDomainAlgorithm.ADAPTIVE_SAMPLING, OperationalDomainAlgorithm.CONTOUR_TRACING]
+)
+def test_seeded_3d_search(
+    gate_layout: LayoutModel, algorithm: OperationalDomainAlgorithm, *, temperature: bool
+) -> None:
+    """Compare sparse, seeded searches with a complete reference cube, including temperature ceilings."""
+    settings = ApplicationSettingsModel()
+    settings.gate_function.boolean_function = BooleanFunction.OR
+    config = settings.operational_domain
     config.z_sweep = SweepDimensionModel.for_dimension(SweepDimension.MU_MINUS)
-    config.algorithm = OperationalDomainAlgorithm.CONTOUR_TRACING
-    with pytest.raises(OperationalDomainError, match="Contour Tracing algorithm is not compatible with 3D sweeps"):
-        OperationalDomainService.calculate_operational_domain(gate_layout, settings)
-    settings.operational_domain = config.model_copy(update={"algorithm": "Other"})
-    with pytest.raises(OperationalDomainError, match="Unknown operational domain algorithm: Other"):
-        OperationalDomainService.calculate_operational_domain(gate_layout, settings)
-    for axis in (config.x_sweep, config.y_sweep, config.z_sweep):
-        axis.dimension = SweepDimension.NONE
-    with pytest.raises(OperationalDomainError, match="At least one sweep dimension"):
-        OperationalDomainService.calculate_operational_domain(gate_layout, settings)
+    for axis, center in zip((config.x_sweep, config.y_sweep, config.z_sweep), (6.0, 3.5, -0.28), strict=True):
+        bounds = axis.parameter_range
+        bounds.min_val, bounds.max_val = center - bounds.step_size, center + bounds.step_size
+    config.critical_temperature = temperature
+    config.max_temperature = 3.25
+    compute = OperationalDomainService.calculate_operational_domain
+    reference = compute(gate_layout, settings)
+    assert len(reference) == 27
+    config.algorithm = algorithm
+    config.seed = 2**64 - 1
+    config.random_samples = 5
+    domain = compute(gate_layout, settings)
+    assert domain.items()
+    assert dict(domain.items()) == dict(compute(gate_layout, settings).items())
+    assert all(value == reference[point] for point, value in domain.items())
+    if algorithm == OperationalDomainAlgorithm.ADAPTIVE_SAMPLING:
+        assert len(domain) == 5
+    if isinstance(domain, critical_temperature_domain):
+        assert max(kelvin for _, kelvin in domain.values()) == pytest.approx(3.25)
 
 
 def test_search_errors(gate_layout: LayoutModel) -> None:

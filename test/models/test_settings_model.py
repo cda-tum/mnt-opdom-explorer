@@ -181,26 +181,21 @@ def test_operational_domain_rejects_logarithmic_3d_axis() -> None:
         )
 
 
-def test_operational_domain_contour_tracing_3d_invalid() -> None:
-    """Test validation error for Contour Tracing with 3D sweep."""
-    with pytest.raises(ValidationError, match="Contour Tracing algorithm is not compatible with 3D sweeps"):
-        OperationalDomainSettingsModel(
-            algorithm=OperationalDomainAlgorithm.CONTOUR_TRACING,
-            x_sweep=SweepDimensionModel(dimension=SweepDimension.EPSILON_R, parameter_range=ParameterRangeModel()),
-            y_sweep=SweepDimensionModel(dimension=SweepDimension.LAMBDA_TF, parameter_range=ParameterRangeModel()),
-            z_sweep=SweepDimensionModel(dimension=SweepDimension.MU_MINUS, parameter_range=ParameterRangeModel()),
-        )
-
-
-def test_operational_domain_contour_tracing_2d_valid() -> None:
-    """Test valid Contour Tracing with 2D sweep."""
-    model = OperationalDomainSettingsModel(
-        algorithm=OperationalDomainAlgorithm.CONTOUR_TRACING,
-        x_sweep=SweepDimensionModel(dimension=SweepDimension.EPSILON_R, parameter_range=ParameterRangeModel()),
-        y_sweep=SweepDimensionModel(dimension=SweepDimension.LAMBDA_TF, parameter_range=ParameterRangeModel()),
-        z_sweep=SweepDimensionModel(dimension=SweepDimension.NONE, parameter_range=ParameterRangeModel()),
-    )
-    assert model.algorithm == OperationalDomainAlgorithm.CONTOUR_TRACING
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("seed", -1),
+        ("seed", 2**64),
+        ("confidence_level", 0),
+        ("confidence_level", 1),
+        ("max_temperature", -1),
+        ("max_temperature", float("inf")),
+    ],
+)
+def test_invalid_domain_options(field: str, value: float) -> None:
+    """Reject invalid sampling seeds and temperature parameters before launching a job."""
+    with pytest.raises(ValidationError, match=field):
+        OperationalDomainSettingsModel.model_validate({field: value})
 
 
 # Test ApplicationSettingsModel

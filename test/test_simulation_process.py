@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from mnt.ode.models import ApplicationSettingsModel, LayoutModel
@@ -52,7 +54,9 @@ def test_failed_start_and_native_error_allow_retry(
         controller.start_domain(gate, settings)
         with pytest.raises(RuntimeError, match="already running"):
             controller.start_domain(gate, settings)
-    assert b"operational status" in retried.args[0]
+    with np.load(io.BytesIO(retried.args[0]), allow_pickle=False) as archive:
+        assert archive["operational status"].shape == (4,)
+        assert archive["operational status"].dtype == np.bool_
     assert not list(tmp_path.glob("mnt-ode-*"))
 
 

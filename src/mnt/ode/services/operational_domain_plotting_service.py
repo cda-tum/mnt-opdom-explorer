@@ -2,23 +2,15 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import logging
-from itertools import chain
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, TypeAlias, cast
-
-from mnt.pyfiction.sidb.simulation.io import (
-    write_critical_temperature_domain_to_string,
-    write_operational_domain_to_string,
-)
-from mnt.pyfiction.sidb.simulation.logic import critical_temperature_domain
 
 from ..models import OperationalDomainPlotOptions, SweepDimension
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
     import numpy as np
     from matplotlib.axes import Axes
@@ -31,8 +23,20 @@ if TYPE_CHECKING:
     from ..models import OperationalDomainResultType
 
     NpFloatArray: TypeAlias = NDArray[np.float64]
+    DomainColumns: TypeAlias = dict[str, NpFloatArray | NDArray[np.bool_]]
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class _Samples:
+    """Aligned columns in display order, containing only sampled points."""
+
+    x: NpFloatArray
+    y: NpFloatArray
+    operational: NDArray[np.bool_]
+    z: NpFloatArray | None
+    kelvin: NpFloatArray | None
 
 
 class PlottingError(Exception):
@@ -48,89 +52,87 @@ class OperationalDomainPlottingService:
         SweepDimension.MU_MINUS: r"$\mu_{-}$ [eV]",
     }
 
-    _COLUMN_MAP: ClassVar[Mapping[SweepDimension, str]] = {
-        SweepDimension.EPSILON_R: "epsilon_r",
-        SweepDimension.LAMBDA_TF: "lambda_tf",
-        SweepDimension.MU_MINUS: "mu_minus",
-    }
-
     @staticmethod
-    def domain_csv(domain: OperationalDomainResultType) -> str:
-        """Serialize a native domain using fiction's numeric operational status tags.
+    def domain_arrays(domain: OperationalDomainResultType) -> DomainColumns:
+        """Export sampled points in one native pass.
 
         Returns:
-            A CSV string including its sweep headers and any critical temperatures.
+            Named physical coordinates, operational flags and optional temperatures in kelvin.
         """
-        if isinstance(domain, critical_temperature_domain):
-            return write_critical_temperature_domain_to_string(domain)
-        return write_operational_domain_to_string(domain)
+        coordinates, status, *temperatures = domain.to_numpy()
+        columns: DomainColumns = {}
+        for i in range(domain.get_number_of_dimensions()):
+            columns[domain.get_dimension(i).name.lower()] = coordinates[:, i]
+        columns["operational status"] = status
+        if temperatures:
+            columns["critical temperature"] = temperatures[0]
+        return columns
 
     @staticmethod
     def plot_operational_domain(
         domain: OperationalDomainResultType, plot_options: OperationalDomainPlotOptions
     ) -> Figure:
-        """Plot an in-process native result.
+        """Plot an in-process native result directly from its arrays.
 
         Returns:
             The operational or temperature figure.
         """
-        data = OperationalDomainPlottingService.domain_csv(domain)
-        return OperationalDomainPlottingService.plot_csv(data.encode(), plot_options)
+        return OperationalDomainPlottingService._plot_arrays(
+            OperationalDomainPlottingService.domain_arrays(domain), plot_options
+        )
 
     @staticmethod
-    def plot_csv(source: bytes | Path, plot_options: OperationalDomainPlotOptions) -> Figure:
-        """Render a CSV returned by the simulation worker or exported locally.
+    def plot_bytes(payload: bytes, plot_options: OperationalDomainPlotOptions) -> Figure:
+        """Render the worker's NumPy archive on the plotting thread.
 
         Returns:
-            A 2D or 3D figure without a GUI canvas manager.
+            A figure in the requested axis order.
 
         Raises:
-            PlottingError: If the CSV cannot be parsed or the requested axes cannot be plotted.
+            PlottingError: If the archive cannot be read or the requested axes cannot be plotted.
         """
-        import numpy as np  # noqa: PLC0415 - A domain worker only needs the native CSV writer.
+        import numpy as np  # noqa: PLC0415
 
         try:
-            columns = OperationalDomainPlottingService._COLUMN_MAP
-            x, y = columns[plot_options.x_param], columns[plot_options.y_param]
-            z = columns[plot_options.z_param] if plot_options.z_param is not None else None
-            requested = [x, y, "operational status"]
-            if z is not None:
-                requested.append(z)
-            with (
-                io.TextIOWrapper(io.BytesIO(source), encoding="utf-8-sig", newline="")
-                if isinstance(source, bytes)
-                else source.open(encoding="utf-8-sig", newline="")
-            ) as stream:
-                header = next(csv.reader(stream), [])
-                if not header:
-                    msg = "No columns to parse"
-                    raise PlottingError(msg)  # noqa: TRY301
-                missing = [name for name in requested if name not in header]
-                if missing:
-                    msg = f"Required columns missing from data: {', '.join(missing)}"
-                    raise PlottingError(msg)  # noqa: TRY301
-                has_temperature = "critical temperature" in header
-                if has_temperature:
-                    requested.append("critical temperature")
-                indices = [header.index(name) for name in requested]
-                first = next((line for line in stream if line.strip()), None)
-                data = (
-                    np.loadtxt(
-                        chain((first,), stream), delimiter=",", usecols=indices, ndmin=2, comments=None, quotechar='"'
-                    ).T
-                    if first is not None
-                    else np.empty((len(indices), 0))
-                )
-            figure = OperationalDomainPlottingService._generate_plot_figure(
-                data, plot_options, has_temperature=has_temperature
+            with np.load(io.BytesIO(payload), allow_pickle=False) as archive:
+                columns = dict(archive)
+        except Exception as exc:
+            msg = f"Failed to read operational domain: {exc}"
+            raise PlottingError(msg) from exc
+        return OperationalDomainPlottingService._plot_arrays(columns, plot_options)
+
+    @staticmethod
+    def _plot_arrays(columns: DomainColumns, options: OperationalDomainPlotOptions) -> Figure:
+        """Select columns by name without stacking or converting the Boolean mask to floats."""
+        import numpy as np  # noqa: PLC0415
+
+        x, y = options.x_param.name.lower(), options.y_param.name.lower()
+        z = options.z_param.name.lower() if options.z_param is not None else None
+        required = [x, y, "operational status"]
+        if z is not None:
+            required.append(z)
+        missing = [name for name in required if name not in columns]
+        if missing:
+            msg = f"Required columns missing from data: {', '.join(missing)}"
+            raise PlottingError(msg)
+        status = columns["operational status"]
+        if status.dtype != np.bool_ or status.ndim != 1 or any(a.shape != status.shape for a in columns.values()):
+            msg = "Expected aligned sample columns and a Boolean operational status."
+            raise PlottingError(msg)
+        try:
+            data = _Samples(
+                x=np.asarray(columns[x], dtype=np.float64),
+                y=np.asarray(columns[y], dtype=np.float64),
+                operational=np.asarray(status, dtype=np.bool_),
+                z=np.asarray(columns[z], dtype=np.float64) if z is not None else None,
+                kelvin=np.asarray(columns["critical temperature"], dtype=np.float64)
+                if "critical temperature" in columns
+                else None,
             )
-        except PlottingError:
-            raise
+            return OperationalDomainPlottingService._generate_plot_figure(data, options)
         except Exception as exc:
             msg = f"Failed to plot operational domain: {exc}"
             raise PlottingError(msg) from exc
-        else:
-            return figure
 
     @staticmethod
     def _calculate_colors(
@@ -168,9 +170,7 @@ class OperationalDomainPlottingService:
         return np.clip(colors, 0, 1)
 
     @staticmethod
-    def _grid_image(
-        ax: Axes, data: NpFloatArray, options: OperationalDomainPlotOptions, *, has_temperature: bool
-    ) -> AxesImage | None:
+    def _grid_image(ax: Axes, data: _Samples, options: OperationalDomainPlotOptions) -> AxesImage | None:
         """Color the cell centered on each sample when markers overlap on a complete uniform linear grid."""
         import numpy as np  # noqa: PLC0415
         from matplotlib import colormaps  # noqa: PLC0415
@@ -181,12 +181,13 @@ class OperationalDomainPlottingService:
             getattr(options, field) != OperationalDomainPlotOptions.model_fields[field].default
             for field in ("operational_marker_size", "non_operational_marker_size")
         )
-        if options.x_log or options.y_log or custom_sizes or data.shape[1] == 0:
+        if options.x_log or options.y_log or custom_sizes or data.operational.size == 0:
             return None
 
         # A complete Cartesian grid contains every x in its first sample's row and every y in its column.
         # Reject scattered points before allocating a Cartesian product or sorting the whole dataset.
-        xs, ys, status = data[:3]
+        xs, ys, status = data.x, data.y, data.operational
+        has_temperature = data.kelvin is not None
         row, column = ys == ys[0], xs == xs[0]
         nx, ny = np.count_nonzero(row), np.count_nonzero(column)
         if min(nx, ny) < 2 or nx * ny != xs.size:
@@ -203,7 +204,7 @@ class OperationalDomainPlottingService:
         marker_px = max(marker_size, options.non_operational_marker_size) * options.figure_dpi / 72
         if dx * ax.bbox.width > x_span * marker_px or dy * ax.bbox.height > y_span * marker_px:
             return None
-        if (x[0], x[-1], y[0], y[-1]) != (xs.min(), xs.max(), ys.min(), ys.max()):
+        if (x[0], x[-1], y[0], y[-1]) != (np.min(xs), np.max(xs), np.min(ys), np.max(ys)):
             return None
         x_index = np.rint((xs - x[0]) / dx).astype(np.intp)
         y_index = np.rint((ys - y[0]) / dy).astype(np.intp)
@@ -215,18 +216,16 @@ class OperationalDomainPlottingService:
         occupied[cells] = True
         if not np.all(occupied):
             return None
-        if not np.all((status == 0) | (status == 1)):
-            return None
         non_operational = (
             to_rgba(options.non_operational_marker_color, options.non_operational_marker_alpha)
             if options.include_non_operational
             else "none"
         )
         values = np.empty((ny, nx), dtype=float if has_temperature else np.uint8)
-        if has_temperature:
-            if not np.all(np.isfinite(data[-1, status == 1])):
+        if data.kelvin is not None:
+            if not np.all(np.isfinite(data.kelvin[status])):
                 return None
-            values.flat[cells] = np.where(status == 1, data[-1], np.nan)
+            values.flat[cells] = np.where(status, data.kelvin, np.nan)
             cmap = colormaps["viridis"].with_extremes(bad=non_operational)
         else:
             values.flat[cells] = status
@@ -243,13 +242,12 @@ class OperationalDomainPlottingService:
         )
 
     @staticmethod
-    def _generate_plot_figure(
-        data: NpFloatArray, plot_options: OperationalDomainPlotOptions, *, has_temperature: bool
-    ) -> Figure:
-        """Plot CSV columns in the user's axis order, followed by any depth and temperature data."""
+    def _generate_plot_figure(data: _Samples, plot_options: OperationalDomainPlotOptions) -> Figure:
+        """Plot sample columns in the user's axis order, followed by any depth and temperature data."""
         import numpy as np  # noqa: PLC0415
         from matplotlib.figure import Figure  # noqa: PLC0415
 
+        has_temperature = data.kelvin is not None
         bg_color = plot_options.background_color
         axes_color = plot_options.axes_color
         label_color = plot_options.label_color
@@ -309,17 +307,11 @@ class OperationalDomainPlottingService:
         if ax_3d is not None and plot_options.z_log:
             ax_3d.set_zscale("log")
 
-        image = (
-            OperationalDomainPlottingService._grid_image(ax, data, plot_options, has_temperature=has_temperature)
-            if ax_3d is None
-            else None
-        )
+        image = OperationalDomainPlottingService._grid_image(ax, data, plot_options) if ax_3d is None else None
         if image is None:
-            points = OperationalDomainPlottingService._draw_points(
-                ax, data, plot_options, has_temperature=has_temperature
-            )
+            points = OperationalDomainPlottingService._draw_points(ax, data, plot_options)
         else:
-            points = image if has_temperature and np.any(data[2] == 1) else None
+            points = image if has_temperature and np.any(data.operational) else None
             if plot_options.show_legend and not has_temperature:
                 # Empty artists provide the same status legend as the individual samples.
                 ax.plot([], [], "s", color=plot_options.operational_marker_color, label="Operational")
@@ -345,14 +337,12 @@ class OperationalDomainPlottingService:
         return fig
 
     @staticmethod
-    def _draw_points(
-        ax: Axes, data: NpFloatArray, plot_options: OperationalDomainPlotOptions, *, has_temperature: bool
-    ) -> PathCollection | None:
+    def _draw_points(ax: Axes, data: _Samples, plot_options: OperationalDomainPlotOptions) -> PathCollection | None:
         """Draw individual samples and return the temperature scatter for its Kelvin scale."""
-        operational = data[2] == 1
-        x_op, y_op = data[0, operational], data[1, operational]
-        z_op = data[3, operational] if plot_options.z_param is not None else None
-        temperatures = data[-1, operational] if has_temperature else None
+        operational = data.operational
+        x_op, y_op = data.x[operational], data.y[operational]
+        z_op = data.z[operational] if data.z is not None else None
+        temperatures = data.kelvin[operational] if data.kelvin is not None else None
         points = None
         if temperatures is not None:
             if temperatures.size:
@@ -377,10 +367,10 @@ class OperationalDomainPlottingService:
                 markersize=plot_options.operational_marker_size,
                 label="Operational",
             )
-        if plot_options.include_non_operational and (z_op is None or has_temperature):
-            failed = data[2] == 0
-            x_non_op, y_non_op = data[0, failed], data[1, failed]
-            if z_op is None:
+        if plot_options.include_non_operational and (z_op is None or temperatures is not None):
+            failed = ~operational
+            x_non_op, y_non_op = data.x[failed], data.y[failed]
+            if data.z is None:
                 ax.plot(
                     x_non_op,
                     y_non_op,
@@ -394,7 +384,7 @@ class OperationalDomainPlottingService:
                 ax.scatter(
                     x_non_op,
                     y_non_op,
-                    zs=data[3, failed],
+                    zs=data.z[failed],
                     color=plot_options.non_operational_marker_color,
                     s=plot_options.non_operational_marker_size,
                     alpha=plot_options.non_operational_marker_alpha,

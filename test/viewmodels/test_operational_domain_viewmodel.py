@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
@@ -28,8 +29,16 @@ if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
 
 
+def _payload(*, valid: bool = True) -> bytes:
+    """Return a single sample with an optional missing status mask for retry tests."""
+    buffer = io.BytesIO()
+    columns = {"operational status": [True]} if valid else {}
+    np.savez(buffer, epsilon_r=[2.0], lambda_tf=[3.0], allow_pickle=False, **columns)
+    return buffer.getvalue()
+
+
 def test_inspect_processed_domain(qtbot: QtBot) -> None:
-    """Plot returned CSV, inspect a point once and recover from a failed point."""
+    """Plot the returned arrays, inspect a point once and recover from a failed point."""
     layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
     settings = ApplicationSettingsModel()
     vm = OperationalDomainViewModel(layout, settings, OperationalDomainPlotOptions())
@@ -37,7 +46,7 @@ def test_inspect_processed_domain(qtbot: QtBot) -> None:
     qtbot.addWidget(view)
     with patch.object(vm._process, "start_domain") as domain, qtbot.waitSignal(vm.plot_ready):
         vm.run_operational_domain()
-        vm._process.domain_ready.emit(b"epsilon_r,lambda_tf,operational status\n2,3,1\n")
+        vm._process.domain_ready.emit(_payload())
     domain.assert_called_once_with(layout, settings)
     with patch.object(vm._process, "start_point") as start:
         view.plot_clicked.emit(2.0, 3.0)
@@ -148,12 +157,12 @@ def test_failed_domain_and_plot_can_be_retried(qtbot: QtBot) -> None:
         assert failed.args == ["calculation failed"]
         vm.run_operational_domain()
         with qtbot.waitSignal(vm.simulation_finished), qtbot.waitSignal(vm.error_occurred) as invalid_plot:
-            vm._process.domain_ready.emit(b"epsilon_r,lambda_tf\n2,3\n")
+            vm._process.domain_ready.emit(_payload(valid=False))
         assert invalid_plot.args == ["Required columns missing from data: operational status"]
         assert not vm.is_clickable
         with qtbot.waitSignal(vm.plot_ready):
             vm.run_operational_domain()
-            vm._process.domain_ready.emit(b"epsilon_r,lambda_tf,operational status\n2,3,1\n")
+            vm._process.domain_ready.emit(_payload())
         assert start.call_count == 3
         assert vm.is_clickable
 

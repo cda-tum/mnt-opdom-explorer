@@ -1,8 +1,7 @@
-"""Exercise native domain export and rendering of the worker's CSV payload."""
+"""Exercise native domain export and rendering of the worker's NumPy archive."""
 
 from __future__ import annotations
 
-import csv
 import io
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -13,16 +12,17 @@ from mpl_toolkits.mplot3d import Axes3D
 
 from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
 from mnt.ode.services import OperationalDomainPlottingService, PlottingError
+from mnt.pyfiction.sidb.simulation import parameter_point, sweep_parameter
 from mnt.pyfiction.sidb.simulation.logic import (
     critical_temperature_domain,
     operational_domain,
     operational_status,
-    parameter_point,
-    sweep_parameter,
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from numpy.typing import ArrayLike, NDArray
+
+    Grid = tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.bool_]]
 
 
 @pytest.fixture
@@ -38,32 +38,28 @@ def result() -> operational_domain:
     return domain
 
 
+def _archive(**columns: ArrayLike) -> bytes:
+    """Return a NumPy archive in the simulation worker's format."""
+    buffer = io.BytesIO()
+    np.savez(buffer, allow_pickle=False, **columns)
+    return buffer.getvalue()
+
+
 @pytest.mark.parametrize(
     ("x_scale", "y_scale"), [("linear", "linear"), ("log", "linear"), ("linear", "log"), ("log", "log")]
 )
-def test_csv_status_and_axes(result: operational_domain, tmp_path: Path, x_scale: str, y_scale: str) -> None:
-    """The serialized worker output retains numeric status tags and named axis order."""
-    path = tmp_path / "domain.csv"
-    csv_data = OperationalDomainPlottingService.domain_csv(result)
-    path.write_text(csv_data, encoding="utf-8")
-    assert {row["operational status"] for row in csv.DictReader(io.StringIO(csv_data))} == {"0", "1"}
+def test_worker_status_and_axes(result: operational_domain, x_scale: str, y_scale: str) -> None:
+    """Even a two-point domain retains its Boolean status mask and named axis order."""
+    columns = OperationalDomainPlottingService.domain_arrays(result)
+    assert columns["operational status"].dtype == np.bool_
     options = OperationalDomainPlotOptions(x_log=x_scale == "log", y_log=y_scale == "log", title="OR gate")
-    figure = OperationalDomainPlottingService.plot_csv(path, options)
+    figure = OperationalDomainPlottingService.plot_bytes(_archive(**columns), options)
     ax = figure.axes[0]
     assert (ax.xaxis.get_scale(), ax.yaxis.get_scale()) == (x_scale, y_scale)
     assert ax.get_title() == "OR gate"
     operational, non_operational = ax.lines
     np.testing.assert_equal(operational.get_xydata(), [[3.0, 2.0]])
     np.testing.assert_equal(non_operational.get_xydata(), [[5.0, 4.0]])
-
-
-def test_csv_with_extra_quoted_column_and_blank_lines() -> None:
-    """Select numeric columns by name in UTF-8 exports with optional metadata."""
-    data = (
-        '\ufeffnote,operational status,lambda_tf,epsilon_r\r\n\r\n"exported, locally",1,"2.75",3.25\r\n\r\n'
-    ).encode()
-    figure = OperationalDomainPlottingService.plot_csv(data, OperationalDomainPlotOptions())
-    np.testing.assert_equal(figure.axes[0].lines[0].get_xydata(), [[3.25, 2.75]])
 
 
 def test_plot_in_process_result(result: operational_domain) -> None:
@@ -73,10 +69,10 @@ def test_plot_in_process_result(result: operational_domain) -> None:
     np.testing.assert_equal(fig.axes[0].lines[0].get_xydata(), [[3.0, 2.0]])
 
 
-def test_3d_csv() -> None:
-    """A 3D CSV is rendered with the selected third dimension."""
-    fig = OperationalDomainPlottingService.plot_csv(
-        b"mu_minus,epsilon_r,lambda_tf,operational status\n-0.3,3,2,1\n",
+def test_3d_archive() -> None:
+    """Render a 3D archive with the selected third dimension."""
+    fig = OperationalDomainPlottingService.plot_bytes(
+        _archive(mu_minus=[-0.3], epsilon_r=[3.0], lambda_tf=[2.0], **{"operational status": [True]}),
         OperationalDomainPlotOptions(
             x_param=SweepDimension.MU_MINUS,
             y_param=SweepDimension.EPSILON_R,
@@ -94,10 +90,10 @@ def test_3d_csv() -> None:
     assert ax.get_zaxis().get_scale() == "log"
 
 
-def test_header_only_csv_retains_3d_axes() -> None:
+def test_empty_domain_retains_3d_axes() -> None:
     """A native domain without samples still uses the selected projection."""
-    figure = OperationalDomainPlottingService.plot_csv(
-        b"epsilon_r,lambda_tf,mu_minus,operational status\n",
+    figure = OperationalDomainPlottingService.plot_operational_domain(
+        operational_domain([sweep_parameter.EPSILON_R, sweep_parameter.LAMBDA_TF, sweep_parameter.MU_MINUS]),
         OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS),
     )
     assert figure.axes[0].name == "3d"
@@ -106,7 +102,7 @@ def test_header_only_csv_retains_3d_axes() -> None:
 
 @pytest.mark.parametrize("three_d", [False, True])
 def test_temperature_domain_plots_kelvin_and_non_operational_points(*, three_d: bool) -> None:
-    """The native CSV preserves temperatures, selected axis order and gray non-operational points."""
+    """The native export preserves temperatures, selected axis order and gray non-operational points."""
     dims = [sweep_parameter.LAMBDA_TF, sweep_parameter.EPSILON_R]
     if three_d:
         dims.append(sweep_parameter.MU_MINUS)
@@ -136,15 +132,15 @@ def test_temperature_domain_plots_kelvin_and_non_operational_points(*, three_d: 
 
 def test_no_operational_temperatures_omit_color_scale() -> None:
     """An all-non-operational domain shows the failed samples without inventing a Kelvin range."""
-    fig = OperationalDomainPlottingService.plot_csv(
-        b"epsilon_r,lambda_tf,operational status,critical temperature\n4,5,0,0\n", OperationalDomainPlotOptions()
-    )
+    domain = critical_temperature_domain([sweep_parameter.EPSILON_R, sweep_parameter.LAMBDA_TF])
+    domain[parameter_point([4.0, 5.0])] = (operational_status.NON_OPERATIONAL, 0.0)
+    fig = OperationalDomainPlottingService.plot_operational_domain(domain, OperationalDomainPlotOptions())
     assert len(fig.axes) == 1
     np.testing.assert_equal(fig.axes[0].lines[0].get_xydata(), [[4.0, 5.0]])
 
 
 def test_requested_third_axis_is_absent_from_native_domain(result: operational_domain) -> None:
-    """Direct callers receive the missing column diagnostic from the CSV plotter."""
+    """Direct callers receive the missing column diagnostic from the plotter."""
     with pytest.raises(PlottingError, match=r"^Required columns missing from data: mu_minus$"):
         OperationalDomainPlottingService.plot_operational_domain(
             result, OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS)
@@ -154,26 +150,31 @@ def test_requested_third_axis_is_absent_from_native_domain(result: operational_d
 @pytest.mark.parametrize(
     ("data", "message"),
     [
-        (b"", "No columns to parse"),
-        (b"epsilon_r,operational status\n1,0\n", "Required columns missing from data: lambda_tf"),
-        (b"epsilon_r,lambda_tf\n1,2\n", "Required columns missing from data: operational status"),
+        (b"", "Failed to read operational domain"),
+        (_archive(epsilon_r=[1], **{"operational status": [False]}), "Required columns missing from data: lambda_tf"),
+        (_archive(epsilon_r=[1], lambda_tf=[2]), "Required columns missing from data: operational status"),
+        (_archive(epsilon_r=[1], lambda_tf=[2], **{"operational status": [1]}), "Boolean operational status"),
+        (_archive(epsilon_r=["bad"], lambda_tf=[2], **{"operational status": [True]}), "Failed to plot"),
+        (_archive(epsilon_r=[1], lambda_tf=[], **{"operational status": [True]}), "aligned sample columns"),
+        (
+            _archive(epsilon_r=[1], lambda_tf=[2], **{"operational status": [True], "critical temperature": []}),
+            "aligned sample columns",
+        ),
     ],
 )
-def test_invalid_csv(data: bytes, message: str) -> None:
+def test_invalid_archive(data: bytes, message: str) -> None:
     """Invalid payloads surface a plotting error instead of an empty success."""
     with pytest.raises(PlottingError, match=message):
-        OperationalDomainPlottingService.plot_csv(data, OperationalDomainPlotOptions())
+        OperationalDomainPlottingService.plot_bytes(data, OperationalDomainPlotOptions())
 
 
-def test_figure_error() -> None:
+def test_figure_error(result: operational_domain) -> None:
     """Artist creation errors reach the GUI as plotting errors."""
     with (
         patch("matplotlib.figure.Figure.add_subplot", side_effect=ValueError("bad figure")),
         pytest.raises(PlottingError, match="bad figure"),
     ):
-        OperationalDomainPlottingService.plot_csv(
-            b"epsilon_r,lambda_tf,operational status\n3,2,1\n", OperationalDomainPlotOptions()
-        )
+        OperationalDomainPlottingService.plot_operational_domain(result, OperationalDomainPlotOptions())
 
 
 def test_calculate_colors() -> None:
@@ -196,25 +197,25 @@ def test_invalid_gradient_uses_default_endpoints() -> None:
 
 
 @pytest.fixture
-def dense_csv() -> bytes:
+def dense_grid() -> Grid:
     """Provide an unordered asymmetric grid with two isolated operational cells.
 
     Returns:
-        A small binary domain with overlapping markers at the default zoom.
+        Coordinates and a status mask with overlapping markers at the default zoom.
     """
-    rows = [
-        f"{2 + x * 0.01:.2f},{4 + y * 0.02:.2f},{int((x, y) in {(2, 1), (4, 3)})}"
-        for x in reversed(range(7))
-        for y in range(5)
-    ]
-    return ("epsilon_r,lambda_tf,operational status\n" + "\n".join(rows)).encode()
+    x, y = np.indices((7, 5)).reshape(2, -1)
+    x = 6 - x
+    status = ((x == 2) & (y == 1)) | ((x == 4) & (y == 3))
+    return (2 + x * 0.01).astype(np.float64), (4 + y * 0.02).astype(np.float64), status
 
 
 @pytest.mark.parametrize("include_failed", [True, False])
-def test_dense_domain_preserves_sample_centers(dense_csv: bytes, *, include_failed: bool) -> None:
+def test_dense_domain_preserves_sample_centers(dense_grid: Grid, *, include_failed: bool) -> None:
     """Each native status occupies its own centered cell and retains its requested legend and alpha."""
     options = OperationalDomainPlotOptions(include_non_operational=include_failed, non_operational_marker_alpha=0.3)
-    ax = OperationalDomainPlottingService.plot_csv(dense_csv, options).axes[0]
+    x, y, status = dense_grid
+    payload = _archive(epsilon_r=x, lambda_tf=y, **{"operational status": status})
+    ax = OperationalDomainPlottingService.plot_bytes(payload, options).axes[0]
     (image,) = ax.images
     expected = np.zeros((5, 7), dtype=int)
     expected[1, 2] = expected[3, 4] = 1
@@ -228,17 +229,14 @@ def test_dense_domain_preserves_sample_centers(dense_csv: bytes, *, include_fail
 
 
 @pytest.mark.parametrize("all_failed", [True, False])
-def test_dense_temperature_uses_only_operational_kelvin(dense_csv: bytes, *, all_failed: bool) -> None:
+def test_dense_temperature_uses_only_operational_kelvin(dense_grid: Grid, *, all_failed: bool) -> None:
     """Unmeasured temperatures remain masked and do not influence the scale."""
-    header, *rows = dense_csv.splitlines()
-    payload = [header + b",critical temperature"]
-    for row in rows:
-        coords, status = row.rsplit(b",", 1)
-        if all_failed or status == b"0":
-            payload.append(coords + b",0,999")
-        else:
-            payload.append(row + (b",8.5" if coords.startswith(b"2.02,") else b",2.5"))
-    fig = OperationalDomainPlottingService.plot_csv(b"\n".join(payload), OperationalDomainPlotOptions())
+    x, y, status = dense_grid
+    if all_failed:
+        status[:] = False
+    kelvin = np.where(status, np.where(x < 2.03, 8.5, 2.5), 999)
+    payload = _archive(epsilon_r=x, lambda_tf=y, **{"operational status": status, "critical temperature": kelvin})
+    fig = OperationalDomainPlottingService.plot_bytes(payload, OperationalDomainPlotOptions())
     (image,) = fig.axes[0].images
     temperatures = np.ma.asarray(image.get_array())
     if all_failed:
@@ -252,17 +250,20 @@ def test_dense_temperature_uses_only_operational_kelvin(dense_csv: bytes, *, all
 
 
 @pytest.mark.parametrize("variant", ["missing", "duplicate", "uneven", "custom_marker", "log"])
-def test_individual_markers_for_nonuniform_or_custom_plots(dense_csv: bytes, variant: str) -> None:
+def test_individual_markers_for_nonuniform_or_custom_plots(dense_grid: Grid, variant: str) -> None:
     """Missing or duplicated measurements, unequal spacing, and explicit marker settings stay point plots."""
+    x, y, status = dense_grid
+    cell = np.isclose(x, 2.02) & np.isclose(y, 4.04)
     if variant == "missing":
-        dense_csv = dense_csv.replace(b"2.02,4.04,0\n", b"")
+        x, y, status = x[~cell], y[~cell], status[~cell]
     elif variant == "duplicate":
-        dense_csv = dense_csv.replace(b"2.02,4.04,0", b"2.03,4.04,0")
+        x[cell] = 2.03
     elif variant == "uneven":
-        dense_csv = dense_csv.replace(b"2.02,", b"2.022,")
+        x[np.isclose(x, 2.02)] = 2.022
+    payload = _archive(epsilon_r=x, lambda_tf=y, **{"operational status": status})
     options = OperationalDomainPlotOptions(x_log=variant == "log")
     if variant == "custom_marker":
         options.operational_marker_size = 7
-    ax = OperationalDomainPlottingService.plot_csv(dense_csv, options).axes[0]
+    ax = OperationalDomainPlottingService.plot_bytes(payload, options).axes[0]
     assert not ax.images
-    assert sum(np.size(line.get_xdata()) for line in ax.lines) == len(dense_csv.splitlines()) - 1
+    assert sum(np.size(line.get_xdata()) for line in ax.lines) == len(status)

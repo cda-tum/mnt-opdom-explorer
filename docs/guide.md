@@ -32,12 +32,12 @@ Select **Run Another Simulation** to return to the settings for the same layout.
 
 ## Explore critical temperature
 
-The bundled OR gate reaches the simulator's 400 K upper limit at every operational point in the sweep above. Use the Bestagon OR gate to see a wider range of critical temperatures.
+The bundled OR gate reaches the default 400 K upper limit at every operational point in the sweep above. Use the Bestagon OR gate to see a wider range of critical temperatures.
 
 1. [Download the Bestagon OR layout](https://raw.githubusercontent.com/cda-tum/fiction/v0.8.0/experiments/sidb_gate_libraries/bestagon_gates/or.sqd) from fiction v0.8.0 and open it with **File → Open Layout**.
 2. Select **OR**, **QuickExact**, **Distance Encoding**, **Grid Search**, and **Tolerate Kinks**. Keep the fixed μ₋ value of −0.28 eV and Z at **None**.
 3. Sweep relative permittivity on X from 4.5 to 8.5 and screening length on Y from 4 to 7 nm. Use a step of 0.01 on both axes.
-4. Select **Critical temperature** and **Run Operational Domain Simulation**.
+4. Select **Critical temperature**. Keep **Confidence level** at 0.99 and **Maximum temperature** at 400 K, then select **Run Operational Domain Simulation**.
 
 ![Bestagon OR critical-temperature sweep with a kelvin color scale](_static/bestagon-or-critical-temperature.png)
 

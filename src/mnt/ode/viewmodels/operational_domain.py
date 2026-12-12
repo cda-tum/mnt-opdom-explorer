@@ -102,11 +102,11 @@ class OperationalDomainViewModel(QObject):
         self._process.start_domain(self._layout_model, self._settings)
 
     @pyqtSlot(object)
-    def _on_domain_ready(self, csv: bytes) -> None:
+    def _on_domain_ready(self, payload: bytes) -> None:
         if self._disposed or not self._running:
             return
         self.status_message_requested.emit("Generating operational domain plot...")
-        task = PlotOperationalDomainTask(csv, self._plot_options)
+        task = PlotOperationalDomainTask(payload, self._plot_options)
         task.signals.finished.connect(self._on_plot_task_finished)
         self._thread_pool.start(task)
 

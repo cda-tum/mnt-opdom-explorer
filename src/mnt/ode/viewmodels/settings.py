@@ -11,7 +11,6 @@ from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot
 from ..models import (
     ApplicationSettingsModel,
     AxisScale,
-    OperationalDomainAlgorithm,
     SweepDimension,
     SweepDimensionModel,
 )
@@ -56,7 +55,7 @@ class SettingsViewModel(QObject):
         self,
         group: Literal["physical_simulation", "gate_function", "operational_domain"],
         field: str,
-        value: str | float,
+        value: str | float | None,
     ) -> None:
         settings = self._settings.model_dump()
         options = settings[group]
@@ -113,6 +112,21 @@ class SettingsViewModel(QObject):
         """Select whether to calculate each operational point's critical temperature."""
         self._set_setting("operational_domain", "critical_temperature", enabled)
 
+    @pyqtSlot(str)
+    def set_seed(self, text: str) -> None:
+        """Use a fixed unsigned seed or draw a fresh one when the field is empty."""
+        self._set_setting("operational_domain", "seed", text or None)
+
+    @pyqtSlot(float)
+    def set_confidence_level(self, probability: float) -> None:
+        """Set the required probability of a correct output."""
+        self._set_setting("operational_domain", "confidence_level", probability)
+
+    @pyqtSlot(float)
+    def set_max_temperature(self, kelvin: float) -> None:
+        """Set the upper limit of the temperature search in kelvin."""
+        self._set_setting("operational_domain", "max_temperature", kelvin)
+
     @pyqtSlot(int)
     def set_random_samples(self, value: int) -> None:
         """Set the random samples."""
@@ -157,8 +171,6 @@ class SettingsViewModel(QObject):
 
         self._set_sweep_model(axis, SweepDimensionModel.for_dimension(dimension))
         if domain.is_3d:
-            if domain.algorithm == OperationalDomainAlgorithm.CONTOUR_TRACING:
-                domain.algorithm = OperationalDomainAlgorithm.GRID_SEARCH
             for sweep in (domain.x_sweep, domain.y_sweep, domain.z_sweep):
                 sweep.parameter_range.scale = AxisScale.LINEAR
         self._emit_settings_changed()

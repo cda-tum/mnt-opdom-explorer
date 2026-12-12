@@ -6,7 +6,8 @@ import matplotlib.pyplot as plt
 
 from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
 from mnt.ode.services import OperationalDomainPlottingService
-from mnt.pyfiction.sidb.simulation.logic import operational_domain, operational_status, parameter_point, sweep_parameter
+from mnt.pyfiction.sidb.simulation import parameter_point, sweep_parameter
+from mnt.pyfiction.sidb.simulation.logic import operational_domain, operational_status
 
 
 def test_empty_operational_3d_series_builds_unmanaged_figure() -> None:

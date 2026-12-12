@@ -30,6 +30,14 @@ def _progress(percent: int, message: str) -> None:
     print(f"PROGRESS {percent} {message}", flush=True)  # noqa: T201
 
 
+def _domain_progress(task: str, done: int, total: int) -> None:
+    """Report counts for open-ended searches and percentages for bounded searches."""
+    if total:
+        _progress(100 * done // total, f"{done}/{total} {task}")
+    else:
+        _progress(0, f"{done} {task}")
+
+
 def _write_ground_states(layout: LayoutModel, result: SinglePointResult) -> None:
     """Write one ground-state SVG per available input, preserving empty positions.
 
@@ -76,10 +84,10 @@ def main() -> int:
         settings = ApplicationSettingsModel.model_validate_json(Path("settings.json").read_bytes())
         if args.mode == "domain":
             _progress(0, "Calculating operational domain...")
-            domain = OperationalDomainService.calculate_operational_domain(layout, settings)
-            Path("domain.csv").write_text(
-                OperationalDomainPlottingService.domain_csv(domain), encoding="utf-8", newline=""
-            )
+            domain = OperationalDomainService.calculate_operational_domain(layout, settings, _domain_progress)
+            import numpy as np  # noqa: PLC0415 - Point jobs do not need NumPy.
+
+            np.savez("domain.npz", allow_pickle=False, **OperationalDomainPlottingService.domain_arrays(domain))
         else:
             point: SimulationSweepPointType = TypeAdapter(SimulationSweepPointType).validate_json(
                 Path("point.json").read_bytes()
