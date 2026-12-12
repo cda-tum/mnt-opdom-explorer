@@ -1,11 +1,17 @@
-# Security policy
+# Security Policy
 
-## Supported versions
+## Supported Versions
 
 Security fixes target the latest release and the `main` branch.
 
-## Reporting a vulnerability
+## Reporting a Vulnerability
 
-Use the [private vulnerability report form](https://github.com/cda-tum/mnt-opdom-explorer/security/advisories/new). Include the Explorer version, operating system, Python version, steps to reproduce the issue, and any relevant logs with credentials and sensitive data removed.
+Please keep potential vulnerabilities out of public issues.
+[Report a vulnerability privately on GitHub](https://github.com/cda-tum/mnt-opdom-explorer/security/advisories/new).
+If the form is unavailable, email [marcel.walter@tum.de](mailto:marcel.walter@tum.de).
 
-If you cannot access the form, email a maintainer at [marcel.walter@tum.de](mailto:marcel.walter@tum.de). Follow the [support guide](SUPPORT.md) for ordinary application and installation problems.
+Include the Explorer version, operating system, Python version, steps to reproduce the issue,
+and any relevant logs with credentials and sensitive data removed.
+
+See [GitHub's private reporting guide](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability)
+for details. For installation or usage questions, see [Support](SUPPORT.md).

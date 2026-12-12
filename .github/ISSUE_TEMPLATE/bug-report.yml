@@ -1,44 +1,45 @@
-name: 🐛 Bug report
-description: Something is not working correctly.
-title: "🐛 <title>"
+name: 🐛 Bug Report
+description: Report a problem or unexpected behavior
+title: "🐛 <brief description of the issue>"
 labels: ["bug"]
 assignees:
   - marcelwa
 body:
   - type: markdown
     attributes:
-      value: >-
-        Search [existing issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for the same problem.
-        Report potential vulnerabilities through [GitHub's private form](https://github.com/cda-tum/mnt-opdom-explorer/security/advisories/new).
+      value: |
+        Search [existing issues](https://github.com/cda-tum/mnt-opdom-explorer/issues?q=is%3Aissue) before filing a new report.
+        For usage questions, see [Support](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/.github/SUPPORT.md).
+        Report potential vulnerabilities [privately](https://github.com/cda-tum/mnt-opdom-explorer/security/advisories/new).
+
   - type: textarea
     attributes:
-      label: Environment information
-      description: >-
-        Include the operating system, CPU architecture, Python version, and Explorer version.
+      label: System and Environment Information
+      description: Include the versions and installation method you used.
       placeholder: |
-        - OS and CPU architecture:
-        - Python version:
+        - Operating system and CPU architecture:
         - Explorer version or commit:
-        - Additional environment information:
+        - Python version:
+        - Installation command:
     validations:
       required: true
+
   - type: textarea
     attributes:
-      label: Description
-      description: A clear and concise description of what the bug is.
+      label: Bug Description
+      description: What happened, and what did you expect instead?
+      placeholder: Include the full error message or a screenshot if helpful. Remove sensitive information.
     validations:
       required: true
+
   - type: textarea
     attributes:
-      label: Expected behavior
-      description: A clear and concise description of what you expected to happen.
-  - type: textarea
-    attributes:
-      label: Steps to reproduce
-      description: For a simulation issue, attach a shareable SQD and include the target Boolean function, engine, sweep axes, and step sizes.
+      label: Steps to Reproduce
+      description: For a simulation issue, attach the smallest SQD layout you can share.
       placeholder: |
-        1. Get package from '...'
-        2. Then run '...'
-        3. An error occurs.
+        1. Launch the explorer and open ...
+        2. Choose the gate function, encoding, engine, and search method ...
+        3. Set the sweep axes, bounds, units, and step sizes ...
+        4. Run the simulation and observe ...
     validations:
       required: true
