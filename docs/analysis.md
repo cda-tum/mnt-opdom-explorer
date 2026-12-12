@@ -23,7 +23,7 @@ Each active dimension uses a minimum, maximum, and step size. Grid cost grows wi
 | **Flood Fill**      | Map connected regions efficiently when operational seeds are easy to find | Expands from operational points found by the initial **Random Samples**          |
 | **Contour Tracing** | Find the outline of an operational region in two dimensions               | Traces boundaries from operational seeds found by the initial **Random Samples** |
 
-Complete, dense, uniform 2D sweeps show each measured value in a cell centered on its grid coordinate, and sparse searches show individual markers with gaps at unevaluated coordinates. Seed-based searches can miss disconnected regions if no initial sample reaches them. Use a grid search to check gaps or to validate the results of a faster search. See the [algorithm paper](https://doi.org/10.1145/3611315.3633246) for the reconstruction strategies.
+With linear axes and default marker sizes, a complete, dense, uniform 2D sweep shows each measurement in a cell centered on its grid coordinate. Sparse searches, logarithmic axes, and custom marker sizes use individual markers. Each marker locates an evaluated point and can overlap nearby unsampled coordinates. Seed-based searches can miss disconnected regions if no initial sample reaches them. Use a grid search to check gaps or to validate the results of a faster search. See the [algorithm paper](https://doi.org/10.1145/3611315.3633246) for the reconstruction strategies.
 
 ## Choose a simulation engine
 
