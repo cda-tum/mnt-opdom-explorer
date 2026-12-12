@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import json
 import shutil
 import subprocess
@@ -10,6 +9,7 @@ import sys
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import numpy as np
 import pytest
 
 from mnt.ode import simulation_worker
@@ -44,14 +44,17 @@ def test_worker_outputs(tmp_path: Path, mode: str, *, temperature: bool) -> None
     if mode == "domain":
         assert "PROGRESS 0 Calculating operational domain..." in process.stdout.splitlines()
         assert "PROGRESS 100 9/9 parameter points" in process.stdout.splitlines()
-        with (tmp_path / "domain.bin").open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-        # Interior of fiction's reference operational region for the SiQAD OR gate.
-        assert len(rows) == 9
-        assert {row["operational status"] for row in rows} == {"1"}
-        assert ("critical temperature" in rows[0]) == temperature
-        if temperature:
-            assert all(float(row["critical temperature"]) > 0 for row in rows)
+        with np.load(tmp_path / "domain.npz", allow_pickle=False) as arrays:
+            status = arrays["operational status"]
+            assert status.shape == (9,)
+            assert status.dtype == np.bool_
+            assert status.all()
+            np.testing.assert_allclose(np.unique(arrays["epsilon_r"]), [5.9, 6.0, 6.1])
+            np.testing.assert_allclose(np.unique(arrays["lambda_tf"]), [3.4, 3.5, 3.6])
+            assert ("critical temperature" in arrays) == temperature
+            if temperature:
+                assert arrays["critical temperature"].shape == status.shape
+                assert np.all(arrays["critical temperature"] > 0)
     else:
         assert "PROGRESS 100 " in process.stdout
         assert json.loads((tmp_path / "patterns.json").read_text(encoding="utf-8")) == 4
@@ -100,4 +103,4 @@ def test_invalid_settings_report_the_field(
 
     assert simulation_worker.main() == 1
     assert "Invalid simulation input at physical_simulation.engine:" in capsys.readouterr().err
-    assert not (tmp_path / "domain.bin").exists()
+    assert not (tmp_path / "domain.npz").exists()

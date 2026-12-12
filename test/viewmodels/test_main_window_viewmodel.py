@@ -137,7 +137,7 @@ def test_retired_domain_plot_cannot_publish(
     with patch.object(NativeSimulationProcess, "start_domain"), qtbot.waitSignal(vm.operational_domain_vm_ready) as run:
         widget.settings_widget.run_button.click()
     domain = run.args[0]
-    domain._process.domain_ready.emit(b"epsilon_r,lambda_tf,operational status\n2,3,1\n")
+    domain._process.domain_ready.emit(b"pending plot")
     plot = pool.start.call_args.args[0]
     assert isinstance(plot, PlotOperationalDomainTask)
 

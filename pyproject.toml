@@ -31,7 +31,7 @@ dependencies = [
     "PyQt6>=6.12.1,<7",
     "pydantic>=2.14.4,<3",
     "qtawesome>=1.4.2",
-    "mnt-pyfiction==0.8.1.dev989+g981dcfda9",
+    "mnt-pyfiction==0.8.1.dev990+g40e042ad1",
     "matplotlib>=3.11.2",
     "numpy>=2.2.5",
     "numpy>=2.3.0; sys_platform == 'win32' and platform_machine == 'ARM64'",
@@ -149,7 +149,7 @@ wille = "wille"
 required-version = ">=0.13.10"
 
 [tool.uv.sources]
-mnt-pyfiction = { git = "https://github.com/cda-tum/fiction.git", rev = "981dcfda9aaa4874907a195db6d6073fa8507042" }
+mnt-pyfiction = { git = "https://github.com/cda-tum/fiction.git", rev = "40e042ad1e88b8c11df01866d81f880f9d12f8da" }
 
 # Patched Soup Sieve releases used by the documentation theme require Python 3.11.5.
 [tool.uv.dependency-groups]

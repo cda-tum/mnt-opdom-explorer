@@ -85,7 +85,9 @@ def main() -> int:
         if args.mode == "domain":
             _progress(0, "Calculating operational domain...")
             domain = OperationalDomainService.calculate_operational_domain(layout, settings, _domain_progress)
-            Path("domain.bin").write_bytes(OperationalDomainPlottingService.domain_bytes(domain))
+            import numpy as np  # noqa: PLC0415 - Point jobs do not need NumPy.
+
+            np.savez("domain.npz", allow_pickle=False, **OperationalDomainPlottingService.domain_arrays(domain))
         else:
             point: SimulationSweepPointType = TypeAdapter(SimulationSweepPointType).validate_json(
                 Path("point.json").read_bytes()
