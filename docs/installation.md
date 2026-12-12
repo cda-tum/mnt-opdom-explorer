@@ -20,7 +20,11 @@ uv tool install mnt-ode
 mnt-ode
 ```
 
-Download the [example OR layout](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd) to follow the walkthrough with the installed application.
+The welcome screen appears when the desktop application is ready. Download the [example OR layout](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd) and [run your first simulation](guide.md).
+
+![The explorer opens with a drop area for SQD files and a Browse Files button.](_static/welcome.png)
+
+To update an installation managed by uv, close the explorer and run `uv tool upgrade mnt-ode`. Relaunch with `mnt-ode` and check **Help → About** for the installed version.
 
 ## Run from a checkout
 
@@ -41,4 +45,5 @@ The lockfile pins the dependencies used by the checkout. The repository also inc
 - If your shell cannot find `mnt-ode` after installation, run `uv tool update-shell` and open a new terminal.
 - If uv reports a missing wheel, check the Python version, architecture, and operating system against the table above.
 - If Qt reports a missing platform plugin or display, launch from your desktop session and use the exact Qt error to identify any missing distribution libraries. The [Qt requirements for Linux](https://doc.qt.io/qt-6/linux-requirements.html) list the X11 platform dependencies.
-- For help, open a [GitHub issue](https://github.com/cda-tum/mnt-opdom-explorer/issues) with your OS, Python version, and terminal output.
+- If the application opens but cannot load a gate, check the [layout requirements](layouts.md).
+- For help, use **Help → Documentation** to open the README, **Email Support** to open your mail client or **Report an Issue** to open the [GitHub issue tracker](https://github.com/cda-tum/mnt-opdom-explorer/issues). Include your OS, application and Python versions, and the exact error message.

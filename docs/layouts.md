@@ -24,6 +24,25 @@ The [bundled OR layout](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/
 | **Distance Encoding** | A perturber farther from the gate | A perturber closer to the gate |
 | **Presence Encoding** | No perturber                      | A perturber present            |
 
-Open the layout and confirm the selected **Target Boolean Function**. The explorer uses the filename to suggest a known gate function and defaults to AND when it finds no match.
+To see the difference, try both encodings before running a simulation.
+
+1. Open [or_gate.sqd](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd) with **File → Open Layout**. Set the slider under **Layout** all the way to the left for `00`.
+2. Select **Distance Encoding**. Look for the two outermost dots under the `0` labels.
+3. Switch to **Presence Encoding**. Those two dots disappear. Move the slider to `11` to see both perturbers again.
+
+![With Presence Encoding and input 00, both input perturbers are absent. The settings also show QuickSim and Random Sampling.](_static/or-gate-presence.png)
+
+The preview responds to the encoding and slider even before you run the selected [engine and search](analysis.md). Switch back to **Distance Encoding** for the [OR walkthrough](guide.md). For your own layout, use the encoding the designer intended.
+
+## Test your own layout
+
+1. Open your SQD file. Under **Gate Function**, verify **Target Boolean Function**. The explorer looks for the first recognized gate name among underscore-separated parts of the filename, ignoring case. For example, `test_nor_gate.sqd` selects **NOR**. If it finds no match, it selects **AND**. You can override this choice.
+2. Select the input encoding. Check that the input slider shows all four combinations and that the perturbers move or disappear as expected.
+3. For a first check, choose **QuickExact**, **Grid Search** and **Tolerate Kinks**. Hold μ₋ at −0.28 eV and set Z to **None**. Sweep εᵣ on X from 1 to 10 and λ<sub>TF</sub> on Y from 1 to 10 nm, each in steps of 0.1. Clear **Log Scale** and **Critical temperature**. Check these values when changing files because settings can carry over.
+4. Select **Run Operational Domain Simulation**. [Inspect one point](guide.md#inspect-a-point) and compare the four inputs with your intended truth table. If the grid is all gray, recheck the target and encoding before trying finer steps.
+
+## Resolve layout errors
+
+If the welcome screen reports a parsing error, check that you saved the raw SQD file. A saved web page can have the same filename but contain HTML. After correcting the file, use **Browse Files** to load it again. If a sweep returns to settings, read the status message along the bottom.
 
 If validation reports an unexpected number of pairs or wires, check the dot labels, BDL geometry, and input wire spacing. Layout parsing and BDL detection come from fiction. Its [BDL input iterator documentation](https://fiction.readthedocs.io/en/latest/technology/sidb/simulation/logic/bdl_input_iterator.html) describes how input patterns are generated.

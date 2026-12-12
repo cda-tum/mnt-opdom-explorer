@@ -48,13 +48,14 @@ mnt-ode
 
 ## Getting Started
 
-1. Download the [example OR gate layout](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd), then open it with **Browse Files**.
-2. Select **OR**, **QuickExact**, and **Grid Search**. Keep the dielectric constant on X, the Thomas–Fermi screening length on Y, and **None** on Z. Set both step sizes to 0.5.
-3. Select **Run Operational Domain Simulation**. Click a point in the finished plot, then move the input slider below the layout to see which charge configurations produce the expected output.
+1. Download the [example OR gate](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd) and open it with **Browse Files**. Choose **OR**, **Distance Encoding**, **QuickExact**, **Grid Search** and **Tolerate Kinks**.
+2. Keep μ₋ at −0.28 eV and Z at **None**. Sweep relative permittivity on X and screening length in nm on Y, both from 1 to 10 in steps of 0.01.
+3. Select **Run Operational Domain Simulation**. Purple points pass for all inputs. Click a gray point near (5.50, 5.00) and move the input slider. At that coordinate, `00` and `11` pass while `01` and `10` fail.
+4. Select **Run Another Simulation**. Set X and Y steps to 0.1 and select μ₋ on Z. Keep the default range of −0.50 to −0.10 eV in steps of 0.01 eV. Run again and drag the plot to rotate it.
 
-![OR gate charge distribution beside a two-dimensional operational domain, with one parameter point selected](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/or-gate-domain.png)
+[![Guided OR gate simulation from opening the layout through checking four input patterns and rotating the 3D result](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/or-gate-walkthrough.gif)](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html)
 
-The screenshot uses a step of 0.01 on both axes, for a 901 × 901 grid. The [OR gate walkthrough](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html) explains the plot and shows how to compare critical temperatures across a Bestagon OR gate.
+Follow the same steps at your own pace with the [illustrated 2D guide](https://mnt-opdom-explorer.readthedocs.io/en/latest/guide.html). Then [compare search methods](https://mnt-opdom-explorer.readthedocs.io/en/latest/methods.html) or [explore a 3D temperature map](https://mnt-opdom-explorer.readthedocs.io/en/latest/volume.html).
 
 ## Development
 
