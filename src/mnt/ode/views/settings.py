@@ -7,7 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from PyQt6.QtCore import QSignalBlocker, pyqtSlot
-from PyQt6.QtGui import QStandardItemModel
+from PyQt6.QtGui import QStandardItemModel, QValidator
 from PyQt6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QRadioButton,
     QScrollArea,
@@ -88,6 +89,16 @@ from .widgets import IconGroupBoxWidget, InfoTagWidget, RangeSelectorWidget, Sec
 
 if TYPE_CHECKING:
     from ..viewmodels import SettingsViewModel
+
+
+class _SeedValidator(QValidator):
+    """Allow an empty seed or an unsigned 64-bit integer, including zero."""
+
+    def validate(self, text: str | None, pos: int) -> tuple[QValidator.State, str, int]:
+        """Accept only seeds that can be passed to the native sampler."""
+        text = text or ""
+        valid = not text or (len(text) <= 20 and text.isascii() and text.isdecimal() and int(text) < 2**64)
+        return (self.State.Acceptable if valid else self.State.Invalid), text, pos
 
 
 class Settings(QWidget):
@@ -291,14 +302,9 @@ class Settings(QWidget):
         for a in OperationalDomainAlgorithm:
             self.algorithm_combo.addItem(a.value)
         algo_info = InfoTagWidget(
-            "Grid Search is a brute-force algorithm that evaluates all possible combinations "
-            "of parameters. It recreates the entire operational domain within the parameter range.\n"
-            "Random Sampling randomly samples from the parameter range and will (most likely) "
-            "not recover the entire operational domain.\n"
-            "Flood Fill is a seed-based algorithm that grows the operational domain from a randomly sampled seed. "
-            "It will fully recreate all operational domain islands that were hit by the initial random samples.\n"
-            "Contour Tracing is also seed-based but aims at tracing only the edges of each operational domain "
-            "island that was discovered by the initial random sampling."
+            "Grid Search evaluates every point. Random Sampling draws points across the grid.\n"
+            "Adaptive Sampling starts across the grid, then concentrates on operational regions.\n"
+            "Flood Fill explores connected regions. Contour Tracing follows their boundaries in 2D or 3D."
         )
         algo_row = QHBoxLayout()
         algo_label = QLabel("Algorithm:")
@@ -311,10 +317,8 @@ class Settings(QWidget):
         self.random_samples_spinbox.setRange(MIN_RANDOM_SAMPLES, MAX_RANDOM_SAMPLES)
         self.random_samples_spinbox.setSingleStep(RANDOM_SAMPLES_STEP)
         random_info = InfoTagWidget(
-            "Number of random samples to take. If the Random Sampling algorithm is selected, "
-            "this represents the total number of simulation samples to conduct.\n"
-            "If Flood Fill or Contour Tracing are selected however, this represents the number "
-            "of random samples to take for the initial seed."
+            "Random and Adaptive Sampling use this budget for the whole search. "
+            "Flood Fill and Contour Tracing use it to find starting points."
         )
         random_row = QHBoxLayout()
         random_label = QLabel("Random Samples:")
@@ -322,6 +326,12 @@ class Settings(QWidget):
         random_row.addWidget(self.random_samples_spinbox, WIDGET_STRETCH)
         random_row.addWidget(random_info, INFO_TAG_STRETCH)
         form_layout.addRow(random_row)
+
+        self.seed_edit = QLineEdit()
+        self.seed_edit.setValidator(_SeedValidator(self.seed_edit))
+        self.seed_edit.setPlaceholderText("Random each run")
+        self.seed_edit.setToolTip("Enter a whole number to repeat sample selection with the same settings.")
+        form_layout.addRow("Sampling seed:", self.seed_edit)
 
         self.operational_condition_group = QButtonGroup(self)
         op_condition_layout = QHBoxLayout()
@@ -348,6 +358,18 @@ class Settings(QWidget):
             "Calculate the critical temperature in kelvin at each operational parameter point."
         )
         form_layout.addRow("Figure of merit:", self.critical_temperature_checkbox)
+
+        self.confidence_spinbox = QDoubleSpinBox()
+        self.confidence_spinbox.setDecimals(6)
+        self.confidence_spinbox.setRange(0.000001, 0.999999)
+        self.confidence_spinbox.setSingleStep(0.001)
+        self.confidence_spinbox.setToolTip("Required probability of a correct output, strictly between 0 and 1.")
+        form_layout.addRow("Confidence level:", self.confidence_spinbox)
+        self.temperature_spinbox = QDoubleSpinBox()
+        self.temperature_spinbox.setRange(0, 100000)
+        self.temperature_spinbox.setSuffix(" K")
+        self.temperature_spinbox.setToolTip("Highest temperature to test. Results at this limit may be higher.")
+        form_layout.addRow("Maximum temperature:", self.temperature_spinbox)
 
         main_op_layout.addLayout(form_layout)
 
@@ -438,6 +460,9 @@ class Settings(QWidget):
             self.presence_encoding_radio,
             self.algorithm_combo,
             self.random_samples_spinbox,
+            self.seed_edit,
+            self.confidence_spinbox,
+            self.temperature_spinbox,
             self.critical_temperature_checkbox,
             self.tolerate_kinks_radio,
             self.reject_kinks_radio,
@@ -460,6 +485,9 @@ class Settings(QWidget):
         self.input_signal_encoding_group.buttonClicked.connect(self._on_input_signal_encoding_toggled)
 
         self.critical_temperature_checkbox.toggled.connect(self._vm.set_critical_temperature)
+        self.seed_edit.textChanged.connect(self._vm.set_seed)
+        self.confidence_spinbox.valueChanged.connect(self._vm.set_confidence_level)
+        self.temperature_spinbox.valueChanged.connect(self._vm.set_max_temperature)
         self.algorithm_combo.currentTextChanged.connect(self._vm.set_algorithm)
         self.random_samples_spinbox.valueChanged.connect(self._vm.set_random_samples)
         self.operational_condition_group.buttonClicked.connect(self._on_operational_condition_toggled)
@@ -548,12 +576,18 @@ class Settings(QWidget):
             op_domain_settings = settings_model.operational_domain
             self.critical_temperature_checkbox.setChecked(op_domain_settings.critical_temperature)
             self.algorithm_combo.setCurrentText(op_domain_settings.algorithm.value)
-            contour_index = self.algorithm_combo.findText(OperationalDomainAlgorithm.CONTOUR_TRACING.value)
-            self._set_option_enabled(self.algorithm_combo, contour_index, enabled=not op_domain_settings.is_3d)
+            sampling = op_domain_settings.algorithm != OperationalDomainAlgorithm.GRID_SEARCH
             self.random_samples_spinbox.setValue(op_domain_settings.random_samples)
-            self.random_samples_spinbox.setEnabled(
-                op_domain_settings.algorithm != OperationalDomainAlgorithm.GRID_SEARCH
-            )
+            self.random_samples_spinbox.setEnabled(sampling)
+            self.seed_edit.setEnabled(sampling)
+            seed = op_domain_settings.seed
+            seed_text = "" if seed is None else str(seed)
+            if self.seed_edit.text() != seed_text:
+                self.seed_edit.setText(seed_text)
+            self.confidence_spinbox.setEnabled(op_domain_settings.critical_temperature)
+            self.confidence_spinbox.setValue(op_domain_settings.confidence_level)
+            self.temperature_spinbox.setEnabled(op_domain_settings.critical_temperature)
+            self.temperature_spinbox.setValue(op_domain_settings.max_temperature)
 
             swept = op_domain_settings.swept_dimensions
             self.epsilon_r_spinbox.setEnabled(SweepDimension.EPSILON_R not in swept)

@@ -78,7 +78,7 @@ Two points can both pass the OR truth table yet tolerate different amounts of th
 1. Download [or.sqd from the Bestagon library](https://raw.githubusercontent.com/cda-tum/fiction/v0.9.0/experiments/sidb_gate_libraries/bestagon_gates/or.sqd) and open it with **File → Open Layout**. Check the filename in the window title.
 2. Choose **QuickExact**, **OR**, **Distance Encoding**, **Grid Search** and **Tolerate Kinks**. Keep μ₋ fixed at −0.28 eV.
 3. Set X to εᵣ and Y to λ<sub>TF</sub> in nm. Sweep both from 1 to 10 with a step of 0.05. Leave Z at **None** and both axes linear.
-4. Enable **Critical temperature** under **Figure of merit**.
+4. Enable **Critical temperature** under **Figure of merit**. Keep **Confidence level** at 0.99 and **Maximum temperature** at 400 K.
 
 ![The Bestagon layout with two active axes and Critical temperature checked under Figure of merit.](_static/bestagon-or-2d-settings.png)
 
