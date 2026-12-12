@@ -10,7 +10,8 @@ encoding, engine, search method, sweep settings, and expected result. -->
 
 ## Checklist
 
-<!-- Remove items that do not apply. The release draft uses the PR title, so start it with a Gitmoji and describe the change. -->
+<!-- Remove items that do not apply. Start the title with the Gitmoji that matches the change so Release Drafter can label it.
+Use ✨ for features, 🐛 for fixes, ⚡ for performance, 📝 for docs, ✅ for tests, 👷 for CI or ⬆️ for dependencies. -->
 
 - [ ] I reviewed the diff and kept it focused on this change.
 - [ ] I added or updated tests for the changed behavior.

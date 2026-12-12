@@ -129,6 +129,8 @@ See the [license terms](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/
 
 ---
 
+<a id="acknowledgements"></a>
+
 ## 🙏 Acknowledgements
 
 The Munich Nanotech Toolkit has been supported by the Bavarian State Ministry for Science and Arts through the Distinguished Professorship Program.
