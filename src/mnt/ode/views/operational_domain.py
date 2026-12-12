@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
@@ -26,14 +25,11 @@ from .widgets import SectionHeaderWidget
 if TYPE_CHECKING:
     from matplotlib.artist import Artist
     from matplotlib.axes import Axes
-    from matplotlib.backend_bases import MouseEvent
+    from matplotlib.backend_bases import DrawEvent, MouseEvent
     from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
     from matplotlib.figure import Figure
 
     from ..viewmodels import OperationalDomainViewModel
-
-
-logger = logging.getLogger(__name__)
 
 
 class OperationalDomainView(QWidget):
@@ -59,7 +55,8 @@ class OperationalDomainView(QWidget):
         self._ax: Axes | None = None
         self._highlight_dot: Artist | None = None
         self._highlight_label: Artist | None = None
-        self._click_connection: int | None = None
+        self._background: object | None = None
+        self._connections: list[int] = []
 
         self._init_ui()
         self._connect_signals()
@@ -158,47 +155,68 @@ class OperationalDomainView(QWidget):
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas  # noqa: PLC0415 - Load when a plot is ready.
 
         if self._canvas is not None:
-            if self._click_connection is not None:
-                self._canvas.mpl_disconnect(self._click_connection)
+            for connection in self._connections:
+                self._canvas.mpl_disconnect(connection)
+            self._connections.clear()
             self._layout.removeWidget(self._canvas)
             self._canvas.deleteLater()
             self._canvas = None
 
-        # Clear any existing highlight drawn on the old plot
-        self._clear_highlight_artists()
+        self._background = None
+        self._remove_highlight()
 
         axes = fig.get_axes()
         self._ax = axes[0] if axes else None
         self._canvas = FigureCanvas(fig)
         self._canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._layout.insertWidget(self._layout.indexOf(self._top_spacer) + 1, self._canvas, stretch=1)
-        self._click_connection = self._canvas.mpl_connect("button_press_event", self._handle_canvas_click)
+        if self._ax is not None and self._ax.name != "3d":
+            self._connections = [
+                self._canvas.mpl_connect("button_press_event", self._handle_canvas_click),
+                self._canvas.mpl_connect("draw_event", self._on_canvas_draw),
+            ]
 
+    def _on_canvas_draw(self, event: DrawEvent) -> None:
+        """Refresh the unmarked image after a full draw, including resizes and DPI changes."""
+        canvas = self._canvas
+        if canvas is None or event.canvas is not canvas or canvas.is_saving():
+            return
+        # The label can extend beyond the axes, so restore the full figure.
+        self._background = canvas.copy_from_bbox(canvas.figure.bbox)
+        self._draw_highlight()
+
+    def _draw_highlight(self) -> None:
+        if self._ax is not None and self._highlight_dot is not None and self._highlight_label is not None:
+            self._ax.draw_artist(self._highlight_dot)
+            self._ax.draw_artist(self._highlight_label)
+
+    def _refresh_highlight(self) -> None:
+        canvas = self._canvas
+        if canvas is None:
+            return
+        if self._background is None:
+            canvas.draw_idle()
+            return
+        canvas.restore_region(self._background)
+        self._draw_highlight()
+        canvas.blit()
+
+    def _remove_highlight(self) -> None:
+        for artist in (self._highlight_dot, self._highlight_label):
+            if artist is not None and artist.axes is not None:
+                artist.remove()
+        self._highlight_dot = self._highlight_label = None
+
+    @pyqtSlot()
     def _clear_highlight_artists(self) -> None:
-        """Removes the current highlight dot and label artists from the plot if they exist."""
-        changed = False
-        if self._highlight_dot:
-            try:
-                self._highlight_dot.remove()
-                changed = True
-            except ValueError:  # Already removed or not in axes
-                logger.debug("Skipping removal of highlight dot because it is already detached from the axes.")
-            self._highlight_dot = None
-        if self._highlight_label:
-            try:
-                self._highlight_label.remove()
-                changed = True
-            except ValueError:  # Already removed or not in axes
-                logger.debug("Skipping removal of highlight label because it is already detached from the axes.")
-            self._highlight_label = None
-
-        if changed and self._canvas is not None and self._ax is not None:
-            self._canvas.draw_idle()
+        if self._highlight_dot is not None:
+            self._remove_highlight()
+            self._refresh_highlight()
 
     @pyqtSlot(float, float, OperationalDomainPlotOptions)
     def _on_highlight_point_changed(self, x: float, y: float, plot_options: OperationalDomainPlotOptions) -> None:
         """Draws or clears the highlight dot and label on the plot."""
-        self._clear_highlight_artists()
+        self._remove_highlight()
 
         if self._ax is not None and self._canvas is not None:
             self._highlight_dot = self._ax.scatter(
@@ -208,7 +226,8 @@ class OperationalDomainView(QWidget):
                 color=plot_options.highlight_dot_color,
                 edgecolors="black",
                 linewidth=0.5,
-                zorder=10,  # Ensure it's on top
+                animated=True,
+                zorder=10,
             )
 
             # Add text label
@@ -222,10 +241,11 @@ class OperationalDomainView(QWidget):
                 fontsize=plot_options.highlight_label_font_size,
                 ha="center",
                 va="bottom",
+                animated=True,
                 zorder=11,
                 bbox={"facecolor": "white", "alpha": 0.7, "pad": 2, "edgecolor": "none"},
             )
-            self._canvas.draw_idle()
+            self._refresh_highlight()
 
     def _handle_canvas_click(self, event: MouseEvent) -> None:
         """Internal handler for matplotlib canvas click, delegates to ViewModel."""

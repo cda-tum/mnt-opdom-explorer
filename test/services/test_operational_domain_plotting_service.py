@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from matplotlib import rcParams
+from matplotlib.collections import PathCollection
 from mpl_toolkits.mplot3d import Axes3D
 
 from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
@@ -58,6 +60,12 @@ def test_worker_status_and_axes(result: operational_domain, x_scale: str, y_scal
     assert (ax.xaxis.get_scale(), ax.yaxis.get_scale()) == (x_scale, y_scale)
     assert ax.get_title() == "OR gate"
     operational, non_operational = ax.lines
+    for series, size in (
+        (operational, options.operational_marker_size),
+        (non_operational, options.non_operational_marker_size),
+    ):
+        assert series.get_markeredgewidth() == 0
+        assert series.get_markersize() == size + rcParams["lines.markeredgewidth"]
     np.testing.assert_equal(operational.get_xydata(), [[3.0, 2.0]])
     np.testing.assert_equal(non_operational.get_xydata(), [[5.0, 4.0]])
 
@@ -120,6 +128,11 @@ def test_temperature_domain_plots_kelvin_and_non_operational_points(*, three_d: 
     ax, colorbar = figure.axes
     assert colorbar.get_ylabel() == "Critical temperature (K)"
     colors = ax.collections[0]
+    assert isinstance(colors, PathCollection)
+    np.testing.assert_equal(colors.get_linewidth(), [0])
+    np.testing.assert_allclose(
+        np.sqrt(colors.get_sizes()), np.sqrt(options.operational_marker_size) + rcParams["patch.linewidth"]
+    )
     temperatures = colors.get_array()
     assert temperatures is not None
     assert set(temperatures) == {17.5, 22.25}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import logging
 from dataclasses import dataclass
+from math import sqrt
 from typing import TYPE_CHECKING, ClassVar, TypeAlias, cast
 
 from ..models import OperationalDomainPlotOptions, SweepDimension
@@ -236,6 +237,8 @@ class OperationalDomainPlottingService:
             origin="lower",
             aspect="auto",
             interpolation="nearest",
+            # Reduce to screen resolution before allocating RGBA for a dense grid.
+            interpolation_stage="data",
             cmap=cmap,
             vmin=None if has_temperature else 0,
             vmax=None if has_temperature else 1,
@@ -339,6 +342,16 @@ class OperationalDomainPlottingService:
     @staticmethod
     def _draw_points(ax: Axes, data: _Samples, plot_options: OperationalDomainPlotOptions) -> PathCollection | None:
         """Draw individual samples and return the temperature scatter for its Kelvin scale."""
+        from matplotlib import rcParams  # noqa: PLC0415
+
+        # The default outline is the same color as the fill. Draw a single disk
+        # of the same outer diameter. Scatter takes areas, plot takes diameters.
+        def scatter_area(size: int) -> float:
+            return (sqrt(size) + rcParams["patch.linewidth"]) ** 2 if size else 0.0
+
+        def diameter(size: int) -> float:
+            return size + rcParams["lines.markeredgewidth"] if size else 0.0
+
         operational = data.operational
         x_op, y_op = data.x[operational], data.y[operational]
         z_op = data.z[operational] if data.z is not None else None
@@ -346,25 +359,34 @@ class OperationalDomainPlottingService:
         points = None
         if temperatures is not None:
             if temperatures.size:
-                size = plot_options.operational_marker_size
+                size = scatter_area(plot_options.operational_marker_size)
                 if z_op is None:
-                    points = ax.scatter(x_op, y_op, c=temperatures, cmap="viridis", s=size)
+                    points = ax.scatter(x_op, y_op, c=temperatures, cmap="viridis", s=size, linewidths=0)
                 else:
-                    points = ax.scatter(x_op, y_op, zs=z_op, c=temperatures, cmap="viridis", s=size)
+                    points = ax.scatter(x_op, y_op, zs=z_op, c=temperatures, cmap="viridis", s=size, linewidths=0)
         elif z_op is not None:
             colors = (
                 OperationalDomainPlottingService._calculate_colors(y_op, z_op, plot_options)
                 if plot_options.three_d_color_by_coords and z_op.size
                 else plot_options.operational_marker_color
             )
-            ax.scatter(x_op, y_op, zs=z_op, c=colors, s=plot_options.operational_marker_size, label="Operational")
+            ax.scatter(
+                x_op,
+                y_op,
+                zs=z_op,
+                c=colors,
+                s=scatter_area(plot_options.operational_marker_size),
+                linewidths=0,
+                label="Operational",
+            )
         else:
             ax.plot(
                 x_op,
                 y_op,
                 "o",
                 color=plot_options.operational_marker_color,
-                markersize=plot_options.operational_marker_size,
+                markersize=diameter(plot_options.operational_marker_size),
+                markeredgewidth=0,
                 label="Operational",
             )
         if plot_options.include_non_operational and (z_op is None or temperatures is not None):
@@ -376,7 +398,8 @@ class OperationalDomainPlottingService:
                     y_non_op,
                     "o",
                     color=plot_options.non_operational_marker_color,
-                    markersize=plot_options.non_operational_marker_size,
+                    markersize=diameter(plot_options.non_operational_marker_size),
+                    markeredgewidth=0,
                     alpha=plot_options.non_operational_marker_alpha,
                     label="Non-Operational",
                 )
@@ -386,7 +409,8 @@ class OperationalDomainPlottingService:
                     y_non_op,
                     zs=data.z[failed],
                     color=plot_options.non_operational_marker_color,
-                    s=plot_options.non_operational_marker_size,
+                    s=scatter_area(plot_options.non_operational_marker_size),
+                    linewidths=0,
                     alpha=plot_options.non_operational_marker_alpha,
                 )
 
