@@ -32,7 +32,10 @@ jobs:
       contents: read
     with:
       runs-on: ${{ matrix.os }}
-      apt-packages: libegl1 libgl1 libxkbcommon0
+      # Run the 3D framebuffer regression with Mesa on a virtual X11 display.
+      apt-packages: >-
+        libegl1 libgl1 libxkbcommon0 libgl1-mesa-dri xvfb xauth libxcb-cursor0
+        libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-render-util0
       setup-z3: true
       z3-version: 5.1.0
       use-sccache-gha: false

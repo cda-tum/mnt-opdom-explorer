@@ -5,9 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import numpy as np
-from matplotlib.backend_bases import MouseButton, MouseEvent
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from PyQt6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent
 from PyQt6.QtWidgets import QApplication, QFileDialog, QPushButton
@@ -54,16 +51,13 @@ def test_explore_or_gate(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
     result = window.operational_domain_plot_widget
     assert result is not None
     assert result.isVisible()
-    canvas = result.findChild(FigureCanvasQTAgg)
+    canvas = result._plane
     assert canvas is not None
-    canvas.draw()
-    axes = canvas.figure.axes[0]
-    x, y = axes.transData.transform((5.64, 4.96))
+    qtbot.waitUntil(canvas.isVisible)
+    pos = canvas.mapFromScene(canvas.getViewBox().mapViewToScene(QPointF(5.64, 4.96)))
     with qtbot.waitSignal(domain.single_point_layout_svgs_ready, timeout=30000) as charged:
-        canvas.callbacks.process(
-            "button_press_event", MouseEvent("button_press_event", canvas, x, y, button=MouseButton.LEFT)
-        )
-    np.testing.assert_equal(axes.collections[-1].get_offsets(), [[5.6, 5.0]])
+        qtbot.mouseClick(canvas.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+    assert canvas.selection == (5.6, 5.0, "(5.60, 5.00)")
     assert len(charged.args[0]) == 4
     assert all(charged.args[0])
     assert not preview.pixmap_label.pixmap().isNull()

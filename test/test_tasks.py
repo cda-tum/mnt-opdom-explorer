@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import numpy as np
-from matplotlib.figure import Figure
 
 from mnt.ode.models import InputSignalEncoding, LayoutModel, OperationalDomainPlotOptions
 from mnt.ode.services import LayoutVisualizationService, SQDFileService
+from mnt.ode.services.operational_domain_plotting_service import DomainPlot
 from mnt.ode.tasks import GenerateLayoutPreviewTask, LoadFileTask, PlotOperationalDomainTask
 from mnt.pyfiction.sidb import sidb_layout
 
@@ -67,21 +67,21 @@ def test_missing_file_returns_loader_message(qtbot: QtBot, tmp_path: Path) -> No
     assert done.args == [None, path, f"File not found: {path}"]
 
 
-def test_plot_task_emits_figure(qtbot: QtBot) -> None:
-    """The plot task delivers a figure containing the worker's operational point."""
+def test_plot_task_emits_plot(qtbot: QtBot) -> None:
+    """The plot task delivers a plot containing the worker's operational point."""
     payload = io.BytesIO()
     np.savez(payload, epsilon_r=[3.0], lambda_tf=[2.0], allow_pickle=False, **{"operational status": [True]})
     task = PlotOperationalDomainTask(payload.getvalue(), OperationalDomainPlotOptions())
     with qtbot.waitSignal(task.signals.finished) as done:
         task.run()
-    figure, error = done.args
+    plot, error = done.args
     assert not error
-    assert isinstance(figure, Figure)
-    np.testing.assert_equal(figure.axes[0].lines[0].get_xydata(), [[3.0, 2.0]])
+    assert isinstance(plot, DomainPlot)
+    np.testing.assert_equal([plot.x, plot.y, plot.operational], [[3.0], [2.0], [True]])
 
 
 def test_plot_task_reports_missing_axis(qtbot: QtBot) -> None:
-    """The view receives the missing column name in place of a figure."""
+    """The view receives the missing column name in place of a plot."""
     payload = io.BytesIO()
     np.savez(payload, epsilon_r=[3.0], allow_pickle=False, **{"operational status": [True]})
     task = PlotOperationalDomainTask(payload.getvalue(), OperationalDomainPlotOptions())

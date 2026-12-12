@@ -32,7 +32,7 @@ from .constants import (
     MAIN_WINDOW_WIDTH,
 )
 from .layout_visualization import LayoutVisualizationWidget
-from .operational_domain import OperationalDomainView
+from .operational_domain import OperationalDomainView, opengl_available, show_opengl_warning
 from .settings import Settings
 from .welcome import Welcome
 from .widgets import StatusBarWidget
@@ -186,7 +186,8 @@ class MainWindow(QMainWindow):
     def _connect_signals_and_bind_vm(self) -> None:
         """Connect UI signals to ViewModel commands and ViewModel signals to UI slots."""
         self.open_action.triggered.connect(self.welcome_widget.open_file_dialog)
-        self.run_op_domain_action.triggered.connect(self._vm.request_operational_domain_simulation)
+        self.run_op_domain_action.triggered.connect(self._run_simulation)
+        self._vm.settings_vm.run_simulation_requested.connect(self._run_simulation)
         self._vm.status_changed.connect(self.status_bar.set_status)
         self._vm.can_run_simulation_changed.connect(self.run_op_domain_action.setEnabled)
         self._vm.can_run_simulation_changed.connect(self.settings_widget.run_button.setEnabled)
@@ -194,6 +195,16 @@ class MainWindow(QMainWindow):
         self._vm.settings_requested.connect(self._show_settings)
         self._vm.operational_domain_vm_ready.connect(self._show_domain)
         self._vm.welcome_vm.loading_state_changed.connect(self.open_action.setDisabled)
+
+    @pyqtSlot()
+    def _run_simulation(self) -> None:
+        """Keep the settings visible if a 3D result could not be displayed."""
+        if not self._vm.can_run_simulation:
+            return
+        if self._vm.settings_vm.current_settings.operational_domain.is_3d and not opengl_available():
+            show_opengl_warning(self)
+            return
+        self._vm.request_operational_domain_simulation()
 
     @pyqtSlot()
     def _show_about_dialog(self) -> None:

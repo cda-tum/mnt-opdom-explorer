@@ -13,9 +13,8 @@ from ..simulation_process import NativeSimulationProcess
 from ..tasks import PlotOperationalDomainTask
 
 if TYPE_CHECKING:
-    from matplotlib.figure import Figure
-
     from ..models import ApplicationSettingsModel, LayoutModel, ParameterRangeModel
+    from ..services.operational_domain_plotting_service import DomainPlot
 
 
 def _snap_to_grid(value: float, sweep: ParameterRangeModel) -> float:
@@ -94,7 +93,7 @@ class OperationalDomainViewModel(QObject):
 
     @pyqtSlot()
     def run_operational_domain(self) -> None:
-        """Calculate the operational domain and then prepare its figure."""
+        """Calculate the operational domain and then prepare its plot."""
         if self._disposed or self._running or self._plot_ready:
             return
         self._running = True
@@ -111,16 +110,21 @@ class OperationalDomainViewModel(QObject):
         self._thread_pool.start(task)
 
     @pyqtSlot(object, str)
-    def _on_plot_task_finished(self, fig: Figure | None, error: str) -> None:
+    def _on_plot_task_finished(self, plot: DomainPlot | None, error: str) -> None:
         if self._disposed:
             return
         self._running = False
         self.simulation_finished.emit()
-        if error or fig is None:
+        if error or plot is None:
             self.error_occurred.emit(error or "No operational domain plot was returned.")
             return
         self._plot_ready = True
-        self.plot_ready.emit(fig)
+        self.plot_ready.emit(plot)
+
+    def plot_failed(self, message: str) -> None:
+        """Disable point inspection and allow a retry if Qt cannot build the plot."""
+        self._plot_ready = False
+        self.error_occurred.emit(f"Could not display the domain plot. {message}")
 
     @pyqtSlot(float, float)
     def on_plot_clicked(self, raw_x: float, raw_y: float) -> None:
@@ -173,7 +177,7 @@ class OperationalDomainViewModel(QObject):
         self.status_clear_requested.emit("Visualizations for selected point are ready.")
 
     def clear_highlight(self) -> None:
-        """Clear the selected point from the displayed figure."""
+        """Clear the selected point from the displayed plot."""
         self.highlight_cleared.emit()
 
     @pyqtSlot()

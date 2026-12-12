@@ -8,10 +8,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock, patch
 
 import pytest
-from matplotlib.figure import Figure
 from PyQt6.QtCore import QCoreApplication, QThreadPool
 
-from mnt.ode.models import LayoutModel
+from mnt.ode.models import LayoutModel, SweepDimension
 from mnt.ode.simulation_process import NativeSimulationProcess
 from mnt.ode.tasks import PlotOperationalDomainTask
 from mnt.ode.viewmodels.main_window import MainWindowViewModel
@@ -128,6 +127,57 @@ def prepared_window(
     return window
 
 
+@pytest.mark.parametrize("use_menu", [False, True], ids=["button", "menu"])
+def test_missing_opengl_keeps_settings(
+    prepared_window: tuple[MainWindow, MainWindowViewModel, Mock], *, use_menu: bool
+) -> None:
+    """Block an unusable 3D sweep before starting the worker and allow a 2D run."""
+    widget, vm, _ = prepared_window
+    vm.settings_vm.set_sweep_parameter("z", SweepDimension.MU_MINUS.value)
+    run = widget.run_op_domain_action.trigger if use_menu else widget.settings_widget.run_button.click
+    with (
+        patch("mnt.ode.views.operational_domain.QOpenGLContext.globalShareContext", return_value=None),
+        patch("mnt.ode.views.operational_domain.QMessageBox.warning") as warning,
+        patch.object(NativeSimulationProcess, "start_domain") as start,
+    ):
+        run()
+        start.assert_not_called()
+        warning.assert_called_once()
+        message = warning.call_args.args[2]
+        assert "OpenGL" in message
+        assert "graphics driver" in message or "macOS updates" in message
+        assert "restart" in message
+        assert widget.right_pane_stack.currentWidget() is widget.settings_widget
+        assert vm.settings_vm.current_settings.operational_domain.z_sweep.dimension == SweepDimension.MU_MINUS
+        vm.settings_vm.set_sweep_parameter("z", SweepDimension.NONE.value)
+        run()
+        start.assert_called_once()
+        warning.assert_called_once()
+
+
+def test_opengl_lost_before_drawing(
+    prepared_window: tuple[MainWindow, MainWindowViewModel, Mock], qtbot: QtBot
+) -> None:
+    """Reject the plot if the shared context disappears after the 3D sweep starts."""
+    widget, vm, _ = prepared_window
+    vm.settings_vm.set_sweep_parameter("z", SweepDimension.MU_MINUS.value)
+    with (
+        patch("mnt.ode.views.main_window.opengl_available", return_value=True),
+        patch.object(NativeSimulationProcess, "start_domain"),
+        qtbot.waitSignal(vm.operational_domain_vm_ready) as run,
+    ):
+        widget.run_op_domain_action.trigger()
+    with (
+        patch("mnt.ode.views.operational_domain.QOpenGLContext.globalShareContext", return_value=None),
+        patch("mnt.ode.views.operational_domain.QMessageBox.warning") as warning,
+    ):
+        run.args[0]._on_plot_task_finished(Mock(z=[-0.28]), "")
+    warning.assert_called_once()
+    assert widget.operational_domain_plot_widget is None
+    assert widget.right_pane_stack.currentWidget() is widget.settings_widget
+    assert vm.can_run_simulation
+
+
 @pytest.mark.parametrize("close", [False, True], ids=["back", "close"])
 def test_retired_domain_plot_cannot_publish(
     prepared_window: tuple[MainWindow, MainWindowViewModel, Mock], qtbot: QtBot, *, close: bool
@@ -146,7 +196,7 @@ def test_retired_domain_plot_cannot_publish(
     else:
         widget.back_button.click()
     with qtbot.assertNotEmitted(domain.plot_ready):
-        plot.signals.finished.emit(Figure(), "")
+        plot.signals.finished.emit(object(), "")
 
 
 def test_invalid_replacement_keeps_active_layout(

@@ -47,7 +47,7 @@ _RGB_HEX = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?")
 
 
 def _element(parent: Element, tag: str, **attributes: float | str) -> Element:
-    """Serialize SVG measurements and convert Matplotlib color specifications to SVG paints."""
+    """Serialize SVG measurements and convert configured colors to SVG paints."""
     svg = {
         name.replace("_", "-"): format(value, ".10g") if isinstance(value, float) else str(value)
         for name, value in attributes.items()
@@ -59,13 +59,12 @@ def _element(parent: Element, tag: str, **attributes: float | str) -> Element:
         if color.lower() == "none":
             svg[paint] = "none"
             continue
-        # The default palette uses SVG paints directly. Load Matplotlib only for custom colors.
-        from matplotlib.colors import to_hex  # noqa: PLC0415
+        from ..utils.colors import parse_color  # noqa: PLC0415 - The default SVG palette needs no Qt imports.
 
-        rgba = to_hex(color, keep_alpha=True)
-        svg[paint] = rgba[:7]
-        if rgba[7:] != "ff":
-            svg.setdefault(f"{paint}-opacity", format(int(rgba[7:], 16) / 255, ".10g"))
+        rgba = parse_color(color)
+        svg[paint] = rgba.name()
+        if rgba.alpha() != 255:
+            svg.setdefault(f"{paint}-opacity", format(rgba.alphaF(), ".10g"))
     return SubElement(parent, tag, svg)
 
 
