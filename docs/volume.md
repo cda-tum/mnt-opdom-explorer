@@ -2,6 +2,8 @@
 
 The [2D walkthrough](guide.md) holds the energy μ₋ fixed at −0.28 eV. What happens when that energy changes? Sweep it along Z, rotate the resulting point cloud, then check a slice at a specific energy.
 
+3D sweeps require OpenGL 2.1 or later. If the Explorer cannot initialize OpenGL, it keeps your settings and stops before starting the sweep. Follow the [3D graphics instructions](installation.md#3d-graphics) and restart the Explorer, or set **Z** to **None** to continue in 2D.
+
 ## Turn on the third axis
 
 1. Open [or_gate.sqd](https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/test/resources/or_gate.sqd) with **File → Open Layout**. Choose **QuickExact**, **OR**, **Distance Encoding**, **Grid Search** and **Tolerate Kinks**. Clear **Critical temperature**.
