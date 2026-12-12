@@ -73,8 +73,7 @@ class NativeSimulationProcess(QObject):
                 environment = QProcessEnvironment.systemEnvironment()
                 environment.insert("__PYVENV_LAUNCHER__", executable)
                 process.setProcessEnvironment(environment)
-                # CPython exposes this Windows venv path at runtime.
-                executable = sys._base_executable  # ty: ignore[missing-attribute]  # noqa: SLF001
+                executable = getattr(sys, "_base_executable", executable)
             process.start(executable, ["-m", "mnt.ode.simulation_worker", self._operation, orientation])
         except Exception as exc:
             logger.exception("Could not start native simulation")
