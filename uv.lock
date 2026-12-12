@@ -1202,7 +1202,7 @@ docs = ">=3.11.5"
 [package.metadata]
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.11.2" },
-    { name = "mnt-pyfiction", git = "https://github.com/cda-tum/fiction.git?rev=5cb57fa89ded6fc5d5e1e37041ec1f3e63578f50" },
+    { name = "mnt-pyfiction", git = "https://github.com/cda-tum/fiction.git?rev=e920e961cd72b9d45c2bab982d086f5af19c4295" },
     { name = "numpy", specifier = ">=2.2.5" },
     { name = "numpy", marker = "python_full_version >= '3.14'", specifier = ">=2.3.2" },
     { name = "numpy", marker = "python_full_version >= '3.15'", specifier = ">=2.5.2" },
@@ -1234,8 +1234,8 @@ test = [
 
 [[package]]
 name = "mnt-pyfiction"
-version = "0.8.1.dev880+g5cb57fa89"
-source = { git = "https://github.com/cda-tum/fiction.git?rev=5cb57fa89ded6fc5d5e1e37041ec1f3e63578f50#5cb57fa89ded6fc5d5e1e37041ec1f3e63578f50" }
+version = "0.8.1.dev881+ge920e961c"
+source = { git = "https://github.com/cda-tum/fiction.git?rev=e920e961cd72b9d45c2bab982d086f5af19c4295#e920e961cd72b9d45c2bab982d086f5af19c4295" }
 dependencies = [
     { name = "aigverse" },
     { name = "nanobind-backend" },
