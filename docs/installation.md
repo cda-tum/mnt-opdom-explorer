@@ -1,6 +1,6 @@
 # Installation
 
-The explorer runs in a graphical desktop session. Use standard CPython 3.11–3.15 with the following platforms.
+The explorer runs in a graphical desktop session. For the PyPI release, use standard CPython 3.11–3.15 with the following platforms.
 
 | Operating system | Python architecture   | Requirements for the locked wheels                         |
 | ---------------- | --------------------- | ---------------------------------------------------------- |
@@ -24,15 +24,15 @@ Download the [example OR layout](https://raw.githubusercontent.com/cda-tum/mnt-o
 
 ## Run from a checkout
 
-Install [Git](https://git-scm.com/install/) and uv. Run these commands from a terminal in your desktop session.
+This checkout pins the development version of fiction by Git commit. The first run compiles its Python bindings. Install Git, a C++20 compiler, and the [Z3 development libraries](https://github.com/Z3Prover/z3/releases). If you unpack a Z3 binary distribution, set `Z3_ROOT` to the directory containing its headers and libraries. On Windows, use a Visual Studio Developer shell for your Python architecture. Native Arm64 Python is supported for this checkout on Windows on Arm.
+
+Run these commands from a terminal in your desktop session. uv caches the compiled fiction wheel for later runs.
 
 ```sh
 git clone https://github.com/cda-tum/mnt-opdom-explorer.git
 cd mnt-opdom-explorer
 uv run --locked --no-dev mnt-ode
 ```
-
-On Windows on Arm, run the checkout with `uv run --locked --no-dev --python cpython-3.14-windows-x86_64 mnt-ode` to use the x86-64 fiction wheel.
 
 The lockfile pins the dependencies used by the checkout. The repository also includes the OR gate used in the [first simulation](guide.md).
 
