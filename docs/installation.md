@@ -45,3 +45,7 @@ The lockfile pins the dependencies used by the checkout. The repository also inc
 - If Qt reports a missing platform plugin or display, launch from your desktop session and use the exact Qt error to identify any missing distribution libraries. The [Qt requirements for Linux](https://doc.qt.io/qt-6/linux-requirements.html) list the X11 platform dependencies.
 - If the application opens but cannot load a gate, check the [layout requirements](layouts.md).
 - For help, use **Help → Documentation** to open the README, **Email Support** to open your mail client or **Report an Issue** to open the [GitHub issue tracker](https://github.com/cda-tum/mnt-opdom-explorer/issues). Include your OS, application and Python versions, and the exact error message.
+
+## 3D graphics
+
+Interactive rotation uses PyQtGraph and PyOpenGL. The application checks the graphics context provided by Qt. If a suitable context is unavailable, the results page offers the sampled Z values as individual slices. Two-dimensional plots and point inspection work without a GPU.

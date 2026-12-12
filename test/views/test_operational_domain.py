@@ -1,63 +1,102 @@
-"""Check the rendered point overlay independently of the simulation worker."""
+"""Exercise PyQtGraph rendering, selection and fallback views on the Qt thread."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from matplotlib.figure import Figure
+import pyqtgraph as pg
+import pytest
+from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtWidgets import QComboBox
 
-from mnt.ode.models import ApplicationSettingsModel, LayoutModel, OperationalDomainPlotOptions
-from mnt.ode.viewmodels.operational_domain import OperationalDomainViewModel
-from mnt.ode.views.operational_domain import OperationalDomainView
-from mnt.pyfiction.sidb import sidb_layout
+from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
+from mnt.ode.services.operational_domain_plotting_service import DomainPlot, OperationalDomainPlottingService
+from mnt.ode.views.domain_plot import Domain2D, DomainSlices, Palette
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
 
+    from mnt.ode.services.operational_domain_plotting_service import DomainColumns
 
-def test_move_and_clear_highlight(qtbot: QtBot) -> None:
-    """Updating a point restores the old pixels, even for labels extending outside the axes."""
-    options = OperationalDomainPlotOptions()
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
-    vm = OperationalDomainViewModel(layout, ApplicationSettingsModel(), options)
-    view = OperationalDomainView(vm)
+
+@pytest.mark.parametrize("show_failed", [False, True])
+def test_grid_colors_and_alignment(qtbot: QtBot, *, show_failed: bool) -> None:
+    """The image retains sample centers, status colors and alpha in the selected order."""
+    x, y = np.indices((7, 5)).reshape(2, -1)
+    columns: DomainColumns = {
+        "epsilon_r": np.asarray(2 + x * 0.01, dtype=np.float64),
+        "lambda_tf": np.asarray(4 + y * 0.02, dtype=np.float64),
+        "operational status": np.asarray((x == 2) & (y == 1), dtype=np.bool_),
+    }
+    options = OperationalDomainPlotOptions(include_non_operational=show_failed, non_operational_marker_alpha=0.3)
+    plot = OperationalDomainPlottingService._plot_arrays(columns, options)
+    view = Domain2D(plot)
     qtbot.addWidget(view)
-    figure = Figure()
-    ax = figure.subplots()
-    ax.plot([0, 10], [0, 10], "o")
-    vm.plot_ready.emit(figure)
-    canvas = view._canvas
-    assert canvas is not None
-    canvas.draw()
-    clean = np.asarray(canvas.buffer_rgba()).copy()
-    draws = []
-    canvas.mpl_connect("draw_event", draws.append)
+    (image,) = view.getPlotItem().items
+    assert isinstance(image, pg.ImageItem)
+    assert image.image.shape == (5, 7, 4)
+    center = image.mapToParent(QPointF(2.5, 1.5))
+    assert (center.x(), center.y()) == pytest.approx((2.02, 4.02))
+    np.testing.assert_array_equal(image.image[1, 2], [128, 26, 153, 255])
+    assert image.image[0, 0, 3] == pytest.approx(76.5 if show_failed else 0, abs=1)
+    assert len(view.getPlotItem().legend.items) == 1 + show_failed
 
-    vm.highlight_point_changed.emit(0.0, 10.0, options)
-    assert not np.array_equal(clean, canvas.buffer_rgba())
-    vm.highlight_point_changed.emit(5.0, 5.0, options)
-    moved = np.asarray(canvas.buffer_rgba()).copy()
-    vm.clear_highlight()
-    np.testing.assert_array_equal(canvas.buffer_rgba(), clean)
-    assert not draws
 
-    vm.highlight_point_changed.emit(5.0, 5.0, options)
-    canvas.draw()
-    np.testing.assert_array_equal(canvas.buffer_rgba(), moved)
-    figure.set_size_inches(5, 4)
-    canvas.draw()
-    resized = np.asarray(canvas.buffer_rgba()).copy()
-    vm.clear_highlight()
-    cleared = np.asarray(canvas.buffer_rgba()).copy()
-    assert not np.array_equal(resized, cleared)
-    canvas.draw()
-    np.testing.assert_array_equal(canvas.buffer_rgba(), cleared)
+def test_log_click_and_highlight(qtbot: QtBot) -> None:
+    """Restore the background when a selection changes and return clicks in physical units."""
+    options = OperationalDomainPlotOptions(x_range=(1, 100), y_range=(1, 100), x_log=True, y_log=True)
+    data = DomainPlot(options, np.array([1.0, 10.0]), np.array([10.0, 100.0]), np.array([True, False]), None, None)
+    view = Domain2D(data)
+    qtbot.addWidget(view)
+    view.resize(600, 400)
+    view.show()
+    qtbot.waitUntil(view.isVisible)
+    clean = view.grab().toImage()
+    passed, failed = view.getPlotItem().items
+    np.testing.assert_equal(passed.getData(), [[0.0], [1.0]])
+    np.testing.assert_equal(failed.getData(), [[1.0], [2.0]])
+    pos = view.mapFromScene(view.getViewBox().mapViewToScene(QPointF(1, 1)))
+    with qtbot.waitSignal(view.selected) as point:
+        qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+    assert point.args == pytest.approx([10.0, 10.0], rel=0.02)
+    view.highlight((10.0, 10.0, "(10, 10)"))
+    assert view.grab().toImage() != clean
+    view.highlight(None)
+    assert view.grab().toImage() == clean
+    view.resize(700, 500)
+    view.highlight((1.0, 100.0, "(1, 100)"))
+    assert not view.grab().isNull()
 
-    replacement = Figure()
-    replacement.add_subplot(projection="3d")
-    vm.plot_ready.emit(replacement)
-    assert view._background is None
-    canvas.draw()
-    assert view._background is None
+
+def test_temperature_palette(qtbot: QtBot) -> None:
+    """Exclude failures from the Kelvin scale, even when the sole valid temperature is zero."""
+    options = OperationalDomainPlotOptions()
+    plot = DomainPlot(
+        options, np.array([1.0, 2.0]), np.array([3.0, 4.0]), np.array([True, False]), None, np.array([0.0, 900.0])
+    )
+    palette = Palette(plot)
+    assert palette.levels == (-0.5, 0.5)
+    assert palette.indices[0] > 0
+    assert palette.indices[1] == 0
+    view = Domain2D(plot)
+    qtbot.addWidget(view)
+    assert not view.grab().isNull()
+
+
+def test_3d_slices(qtbot: QtBot) -> None:
+    """The software viewer offers only sampled planes with their actual third-axis values."""
+    options = OperationalDomainPlotOptions(z_param=SweepDimension.MU_MINUS)
+    plot = DomainPlot(
+        options, np.array([2.0, 3.0]), np.array([4.0, 5.0]), np.array([True, False]), np.array([-0.2, -0.4]), None
+    )
+    view = DomainSlices(plot)
+    qtbot.addWidget(view)
+    selector = view.findChild(QComboBox)
+    assert selector is not None
+    assert selector.count() == 2
+    assert "-0.4" in selector.currentText()
+    assert view._plot is not None
+    np.testing.assert_equal(view._plot.getPlotItem().items[0].getData(), [[3.0], [5.0]])
+    selector.setCurrentIndex(1)
+    np.testing.assert_equal(view._plot.getPlotItem().items[0].getData(), [[2.0], [4.0]])

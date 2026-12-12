@@ -1,31 +1,33 @@
 # Development
 
-The application uses PyQt6 for the desktop interface, Pydantic for settings, Qt SVG for layout previews, Matplotlib for operational-domain charts, and fiction for layout parsing and SiDB simulation.
+The application uses PyQt6 for the desktop interface, Pydantic for settings, Qt SVG for layout previews, PyQtGraph for operational-domain charts, and fiction for layout parsing and SiDB simulation.
 
 ## Find the code
 
-| Path (relative to the repository)                              | Responsibility                                                                    |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `src/mnt/ode/app.py` and `container.py`                        | Start Qt, assemble services and view models, and show the main window.            |
-| `src/mnt/ode/models/`                                          | Define layouts, validated settings, results, and visualization options.           |
-| `src/mnt/ode/services/`                                        | Load SQD files, validate gate geometry, configure fiction, and render results.    |
-| `src/mnt/ode/viewmodels/`                                      | Own application state, navigation, worker coordination, and signals to the views. |
-| `src/mnt/ode/views/`                                           | Bind Qt widgets to view models and display layouts, settings, and figures.        |
-| `src/mnt/ode/simulation_process.py` and `simulation_worker.py` | Run domain and point simulations in a child process and return their results.     |
-| `src/mnt/ode/tasks.py`                                         | Run background loading, preview, and plotting tasks for the desktop application.  |
+| Path (relative to the repository)                              | Responsibility                                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `src/mnt/ode/app.py` and `container.py`                        | Start Qt, assemble services and view models, and show the main window.               |
+| `src/mnt/ode/models/`                                          | Define layouts, validated settings, results, and visualization options.              |
+| `src/mnt/ode/services/`                                        | Load SQD files, validate gate geometry, configure fiction, and prepare sampled data. |
+| `src/mnt/ode/viewmodels/`                                      | Own application state, navigation, worker coordination, and signals to the views.    |
+| `src/mnt/ode/views/`                                           | Bind Qt widgets to view models and display layouts, settings, and plots.             |
+| `src/mnt/ode/simulation_process.py` and `simulation_worker.py` | Run domain and point simulations in a child process and return their results.        |
+| `src/mnt/ode/tasks.py`                                         | Run background loading, preview, and plotting tasks for the desktop application.     |
 
 ## Follow a simulation request
 
 1. After an SQD file opens, the main window view model connects the layout preview to the selected gate function and input encoding. The renderer encodes the lattice background as a repeating SVG pattern and places each SiDB at its physical position. Qt draws the selected preview at the display’s pixel density. The settings view model keeps sweep axes distinct and applies the relevant ranges and options.
 2. When the user runs a sweep, the application gives the results view model the current layout and a settings snapshot. The simulation process starts `python -m mnt.ode.simulation_worker` with that snapshot. The worker validates the geometry and calls the selected fiction search.
-3. The worker reports progress and returns only sampled points. Both domain types export named NumPy arrays to an uncompressed NPZ archive. A background task reads the coordinates, Boolean status mask and optional temperatures in kelvin to build an unmanaged Matplotlib figure. The Qt view attaches that figure to its canvas. For 2D plots, it saves the rendered background after each full draw and redraws only the marker and label when the selection changes. A resize or DPI change refreshes the background.
+3. The worker reports progress and returns only sampled points. Both domain types export named NumPy arrays to an uncompressed NPZ archive. A background task reads the named arrays and indexes complete, uniformly spaced grids. On the GUI thread PyQtGraph displays a grid as an image and irregular samples as individual markers. The view paints the selection separately and maps log-axis clicks back to physical units before snapping.
 4. Clicking a 2D plot snaps the coordinates to the grid and starts a point simulation. The worker returns SVGs of the charge configurations for the input patterns, and the preview shows the selected pattern. Leaving the results view cancels the worker and discards late results.
+
+3D plots use shared OpenGL contexts so PyQtGraph can reuse shaders after a result window closes. The native rendering test creates two successive scenes and checks the framebuffer for colored samples and rotation. Linux CI runs it under Xvfb with Mesa. When Qt has no suitable shared context, the application provides a selector for sampled Z planes.
 
 Keep widget access on the Qt GUI thread. Put mappings from application settings to fiction in the models and services, and keep native simulation work in the child process so the window can respond during a long sweep.
 
 ## Locate the tests
 
-- `test/models/` and `test/services/` cover settings, layout parsing, simulation, and figures.
+- `test/models/` and `test/services/` cover settings, layout parsing, simulation, and plot data.
 - `test/viewmodels/` and `test/views/` cover Qt signal delivery, user actions, and the workflow from a layout to a selected plot point.
 - `test/test_simulation_process.py` and `test/test_simulation_worker.py` cover child process behavior and the worker's results.
 - `test/test_startup.py` launches the installed application and is used by the release smoke test.
