@@ -5,11 +5,14 @@
     ":gitSignOff",
     "helpers:pinGitHubActionDigestsToSemver",
     ":automergeDigest",
+    ":automergeStableNonMajor",
     ":combinePatchMinorReleases",
     ":configMigration",
     ":enablePreCommit",
+    ":prConcurrentLimitNone",
+    ":prHourlyLimitNone",
   ],
-  enabledManagers: ["github-actions", "pep621", "pre-commit"],
+  enabledManagers: ["github-actions", "pre-commit", "pep621"],
   // Let Renovate wait for CI. GitHub has no required status checks on main.
   platformAutomerge: false,
   lockFileMaintenance: {
@@ -17,23 +20,44 @@
     automerge: true,
     // A lockfile refresh has no release timestamp of its own.
     minimumReleaseAge: null,
-    commitMessagePrefix: "⬆️🔒",
+    commitMessagePrefix: "⬆️🐍",
   },
   minimumReleaseAge: "3 days",
   labels: ["dependencies"],
   schedule: ["* * * * 0,6"],
   packageRules: [
-    { matchManagers: ["github-actions"], addLabels: ["github-actions"] },
     {
-      groupName: "patch updates",
-      matchUpdateTypes: ["patch"],
-      matchCurrentVersion: "!/^[vV]?0[.]0[.]/",
-      automerge: true,
+      // Runner images do not publish release timestamps.
+      matchDatasources: ["github-runners"],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
     },
     {
-      groupName: "stable minor updates",
+      matchManagers: ["github-actions"],
+      addLabels: ["github_actions"],
+      commitMessagePrefix: "⬆️👨‍💻",
+    },
+    {
+      matchManagers: ["pre-commit"],
+      addLabels: ["pre-commit"],
+      commitMessagePrefix: "⬆️🪝",
+      versioning: "pep440",
+    },
+    {
+      matchManagers: ["pep621"],
+      addLabels: ["python"],
+      commitMessagePrefix: "⬆️🐍",
+    },
+    {
+      // The stable non-major preset checks for a leading zero and misses v0.x tags.
+      matchCurrentVersion: "/^[vV]0[.]/",
       matchUpdateTypes: ["minor"],
-      matchCurrentVersion: "!/^[vV]?0[.]/",
+      automerge: false,
+    },
+    {
+      description: "Group and automerge all patch updates",
+      groupName: "patch versions",
+      groupSlug: "all-patch",
+      matchUpdateTypes: ["patch"],
       automerge: true,
     },
   ],
