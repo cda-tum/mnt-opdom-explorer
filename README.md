@@ -1,22 +1,52 @@
-![OS](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square)
-[![License](https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?style=flat-square)](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md)
-[![PyPI](https://img.shields.io/pypi/v/mnt-ode?logo=pypi&style=flat-square)](https://pypi.org/project/mnt-ode/)
-[![Paper](https://img.shields.io/badge/IEEE%20NANO-Operational%20Domain%20Explorer-blue?style=flat-square)](https://doi.org/10.1109/NANO63165.2025.11113672)
-[![CI](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?branch=main&style=flat-square&logo=github&label=CI)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml)
-[![CD](https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/cd.yml?style=flat-square&logo=github&label=CD)](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/cd.yml)
-[![Documentation](https://img.shields.io/readthedocs/mnt-opdom-explorer?logo=readthedocs&style=flat-square)](https://mnt-opdom-explorer.readthedocs.io/en/latest/)
-[![Coverage](https://img.shields.io/codecov/c/github/cda-tum/mnt-opdom-explorer?style=flat-square&logo=codecov)](https://codecov.io/gh/cda-tum/mnt-opdom-explorer)
+# MNT Operational Domain Explorer
 
 <p align="center">
   <a href="https://www.cda.cit.tum.de/research/nanotech/mnt/">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/mnt_light.svg">
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/mnt_light.svg" width="60%">
       <img src="https://raw.githubusercontent.com/cda-tum/mnt-opdom-explorer/main/docs/_static/mnt_dark.svg" width="60%" alt="Munich Nanotech Toolkit">
     </picture>
   </a>
 </p>
 
-# MNT Operational Domain Explorer
+<p align="center">
+  <a href="https://github.com/cda-tum/mnt-opdom-explorer/releases"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/github/v/release/cda-tum/mnt-opdom-explorer?label=Release&amp;color=0071b8&amp;style=flat-square&amp;logo=github&amp;logoColor=f0f6fc&amp;labelColor=212830"><img
+    src="https://img.shields.io/github/v/release/cda-tum/mnt-opdom-explorer?label=Release&amp;color=0071b8&amp;style=flat-square&amp;logo=github&amp;logoColor=181717&amp;labelColor=e9eef4" alt="Latest MNT Operational Domain Explorer release"></picture></a>
+  <a href="https://mnt-opdom-explorer.readthedocs.io/"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/readthedocs/mnt-opdom-explorer?label=Docs&amp;style=flat-square&amp;logo=readthedocs&amp;logoColor=f0f6fc&amp;labelColor=212830"><img
+    src="https://img.shields.io/readthedocs/mnt-opdom-explorer?label=Docs&amp;style=flat-square&amp;logo=readthedocs&amp;logoColor=000000&amp;labelColor=e9eef4" alt="Documentation build status"></picture></a>
+  <a href="https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?branch=main&amp;event=push&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;labelColor=212830"><img
+    src="https://img.shields.io/github/actions/workflow/status/cda-tum/mnt-opdom-explorer/ci.yml?branch=main&amp;event=push&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;labelColor=e9eef4" alt="CI status on main"></picture></a>
+  <a href="https://codecov.io/gh/cda-tum/mnt-opdom-explorer"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/codecov/c/github/cda-tum/mnt-opdom-explorer?label=Coverage&amp;style=flat-square&amp;logo=codecov&amp;labelColor=212830"><img
+    src="https://img.shields.io/codecov/c/github/cda-tum/mnt-opdom-explorer?label=Coverage&amp;style=flat-square&amp;logo=codecov&amp;labelColor=e9eef4" alt="Code coverage"></picture></a>
+  <a href="https://github.com/cda-tum/mnt-opdom-explorer/blob/main/LICENSE.md"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?label=License&amp;color=0071b8&amp;style=flat-square&amp;logo=opensourceinitiative&amp;labelColor=212830"><img
+    src="https://img.shields.io/github/license/cda-tum/mnt-opdom-explorer?label=License&amp;color=0071b8&amp;style=flat-square&amp;logo=opensourceinitiative&amp;labelColor=e9eef4" alt="MIT license"></picture></a>
+  <a href="https://doi.org/10.1109/NANO63165.2025.11113672"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/static/v1?label=IEEE%20NANO&amp;message=2025&amp;color=0071b8&amp;style=flat-square&amp;logo=ieee&amp;logoColor=f0f6fc&amp;labelColor=212830"><img
+    src="https://img.shields.io/static/v1?label=IEEE%20NANO&amp;message=2025&amp;color=0071b8&amp;style=flat-square&amp;logo=ieee&amp;logoColor=00629b&amp;labelColor=e9eef4" alt="Operational Domain Explorer paper at IEEE NANO 2025"></picture></a>
+</p>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/badge/Ubuntu-212830?style=flat-square&amp;logo=ubuntu"><img
+    src="https://img.shields.io/badge/Ubuntu-e9eef4?style=flat-square&amp;logo=ubuntu" alt="Ubuntu"></picture>
+  <picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/badge/macOS-212830?style=flat-square&amp;logo=apple&amp;logoColor=f0f6fc"><img
+    src="https://img.shields.io/badge/macOS-e9eef4?style=flat-square&amp;logo=apple&amp;logoColor=000000" alt="macOS"></picture>
+  <picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/badge/Windows-212830?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCAyMyAyMyIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KIDxwYXRoIGQ9Ik0xIDFoMTB2MTBIMXoiIGZpbGw9IiNmMzUzMjUiLz4KIDxwYXRoIGQ9Ik0xMiAxaDEwdjEwSDEyeiIgZmlsbD0iIzgxYmMwNiIvPgogPHBhdGggZD0iTTEgMTJoMTB2MTBIMXoiIGZpbGw9IiMwNWE2ZjAiLz4KIDxwYXRoIGQ9Ik0xMiAxMmgxMHYxMEgxMnoiIGZpbGw9IiNmZmJhMDgiLz4KPC9zdmc%2BCg%3D%3D&amp;style=flat-square"><img
+    src="https://img.shields.io/badge/Windows-e9eef4?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCAyMyAyMyIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KIDxwYXRoIGQ9Ik0xIDFoMTB2MTBIMXoiIGZpbGw9IiNmMzUzMjUiLz4KIDxwYXRoIGQ9Ik0xMiAxaDEwdjEwSDEyeiIgZmlsbD0iIzgxYmMwNiIvPgogPHBhdGggZD0iTTEgMTJoMTB2MTBIMXoiIGZpbGw9IiMwNWE2ZjAiLz4KIDxwYXRoIGQ9Ik0xMiAxMmgxMHYxMEgxMnoiIGZpbGw9IiNmZmJhMDgiLz4KPC9zdmc%2BCg%3D%3D&amp;style=flat-square" alt="Windows"></picture>
+  <a href="https://pypi.org/project/mnt-ode/"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/static/v1?label=PyPI&amp;message=mnt-ode&amp;color=0071b8&amp;style=flat-square&amp;logo=pypi&amp;labelColor=212830"><img
+    src="https://img.shields.io/static/v1?label=PyPI&amp;message=mnt-ode&amp;color=0071b8&amp;style=flat-square&amp;logo=pypi&amp;labelColor=e9eef4" alt="mnt-ode on PyPI"></picture></a>
+  <a href="https://mnt-opdom-explorer.readthedocs.io/en/latest/installation.html"><picture><source media="(prefers-color-scheme: dark)"
+    srcset="https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fcda-tum%2Fmnt-opdom-explorer%2Fmain%2Fpyproject.toml&amp;label=Python&amp;style=flat-square&amp;logo=python&amp;labelColor=212830"><img
+    src="https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Fcda-tum%2Fmnt-opdom-explorer%2Fmain%2Fpyproject.toml&amp;label=Python&amp;style=flat-square&amp;logo=python&amp;labelColor=e9eef4" alt="Supported Python versions"></picture></a>
+</p>
 
 Which variations in material parameters can a silicon dangling bond (SiDB) gate tolerate while it still computes the right output?
 
@@ -24,7 +54,7 @@ The Operational Domain Explorer is a desktop application for answering that ques
 
 <p align="center">
   <a href="https://mnt-opdom-explorer.readthedocs.io/en/latest/">
-    <img src="https://img.shields.io/badge/Documentation-blue?style=for-the-badge&logo=readthedocs" width="30%" alt="Documentation">
+    <img src="https://img.shields.io/badge/documentation-0071b8?style=for-the-badge&amp;logo=readthedocs&amp;logoColor=white" width="30%" alt="Documentation">
   </a>
 </p>
 
@@ -99,7 +129,9 @@ See the [license terms](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/
 
 ---
 
-## Acknowledgements
+<a id="acknowledgements"></a>
+
+## 🙏 Acknowledgements
 
 The Munich Nanotech Toolkit has been supported by the Bavarian State Ministry for Science and Arts through the Distinguished Professorship Program.
 

@@ -1,31 +1,28 @@
-name: ✨ Feature request
-description: Suggest an idea
-title: "✨ <title>"
+name: ✨ Feature Request
+description: Suggest a new feature or improvement
+title: "✨ <brief description of the feature>"
 labels: ["enhancement"]
 assignees:
   - marcelwa
 body:
   - type: markdown
     attributes:
-      value: >
-        Search [existing issues](https://github.com/cda-tum/mnt-opdom-explorer/issues) for the same request.
+      value: |
+        Search [existing requests](https://github.com/cda-tum/mnt-opdom-explorer/issues?q=is%3Aissue+label%3Aenhancement) before filing a new one.
+        Suggest one feature per issue so we can track each request separately.
+
   - type: textarea
     attributes:
-      label: What's the problem this feature will solve?
-      description: >-
-        What are you trying to do, that you are unable to achieve as it currently stands?
-      placeholder: >-
-        I'm trying to do X and I'm missing feature Y for this to be
-        easily achievable.
+      label: Problem Statement
+      description: What are you trying to do, and where does the current workflow fall short?
+      placeholder: Describe a specific task and explain how the limitation affects you.
     validations:
       required: true
 
   - type: textarea
     attributes:
-      label: Describe the solution you'd like
-      description: >
-        Clear and concise description of what you want to happen.
-      placeholder: >-
-        When I do X, I want to achieve Y in a situation when Z.
+      label: Proposed Solution
+      description: How would you like the explorer to work?
+      placeholder: Walk through an example and describe the result you would expect.
     validations:
       required: true
