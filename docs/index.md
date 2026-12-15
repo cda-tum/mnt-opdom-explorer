@@ -27,6 +27,18 @@ Follow the {doc}`OR gate walkthrough <guide>` and inspect the charge states at a
 :::
 
 :::{container} task-card
+**Find boundaries faster**
+
+{doc}`Compare four searches <methods>` and see how to distinguish failed points from gaps in the sampling.
+:::
+
+:::{container} task-card
+**Explore a third parameter**
+
+{doc}`Rotate a 3D domain <volume>`, inspect a slice and map critical temperature across a volume.
+:::
+
+:::{container} task-card
 **Plan or interpret a sweep**
 
 Choose {doc}`analysis settings <analysis>` and [compare thermal robustness](guide.md#explore-critical-temperature).
@@ -49,6 +61,8 @@ Set up {doc}`local checks <contributing>` and follow the {doc}`simulation workfl
 
 installation
 guide
+methods
+volume
 layouts
 analysis
 references
