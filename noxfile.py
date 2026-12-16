@@ -43,13 +43,31 @@ def tests(session: nox.Session) -> None:
 
 @nox.session(python="3.15")
 def wheel(session: nox.Session) -> None:
-    """Run the startup test against the wheel downloaded to dist/."""
+    """Test the built wheel against PyPI, or use checkout dependencies with --locked."""
     wheels = list(Path("dist").glob("*.whl"))
     if len(wheels) != 1:
         session.error("Expected one release wheel in dist/")
 
-    session.install(str(wheels[0]), "--group", "test")
-    session.run("pytest", "test/test_startup.py", *session.posargs, env={"QT_QPA_PLATFORM": "offscreen"})
+    pytest_args = session.posargs
+    if pytest_args[:1] == ["--locked"]:
+        pytest_args = pytest_args[1:]
+        session.run(
+            "uv",
+            "sync",
+            "--locked",
+            "--python",
+            str(session.python),
+            "--no-install-project",
+            "--no-default-groups",
+            "--group",
+            "test",
+            env={"UV_PROJECT_ENVIRONMENT": session.virtualenv.location},
+            external=True,
+        )
+        session.install(str(wheels[0]), "--no-sources", "--no-index")
+    else:
+        session.install(str(wheels[0]), "--group", "test", "--no-sources", "--default-index", "https://pypi.org/simple")
+    session.run("pytest", "test/test_startup.py", *pytest_args, env={"QT_QPA_PLATFORM": "offscreen"})
 
 
 @nox.session(python="3.11")

@@ -33,7 +33,7 @@ def test_worker_outputs(tmp_path: Path, mode: str, *, temperature: bool) -> None
     (tmp_path / "point.json").write_text(json.dumps(point), encoding="utf-8")
 
     process = subprocess.run(  # noqa: S603 - Exercise the installed module with fixed test arguments.
-        [sys.executable, "-I", "-m", "mnt.ode.simulation_worker", mode, "100"],
+        [sys.executable, "-I", "-m", "mnt.ode.simulation_worker", mode],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -63,8 +63,8 @@ def test_partial_ground_states_keep_their_input_index(tmp_path: Path, monkeypatc
     monkeypatch.chdir(tmp_path)
     pattern = Mock()
     pattern.groundstates.return_value = [Mock()]
-    result = SinglePointResult.model_construct(parameter_point={}, results={0: None, 1: pattern, 2: None})
-    layout = LayoutModel.model_construct(source_file_path=tmp_path / "layout.sqd", sidb_layout=Mock())
+    result = SinglePointResult((None, pattern, None), frozenset({1}), frozenset())
+    layout = LayoutModel(source_file_path=tmp_path / "layout.sqd", sidb_layout=Mock())
     with patch("mnt.ode.simulation_worker.LayoutVisualizationService.create_charge_distribution_svgs") as render:
         render.return_value = [None, b"<svg/>", None]
         simulation_worker._write_ground_states(layout, result)
@@ -76,8 +76,8 @@ def test_partial_ground_states_keep_their_input_index(tmp_path: Path, monkeypatc
 def test_missing_ground_states_report_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An empty native result reports a failure without publishing an empty manifest."""
     monkeypatch.chdir(tmp_path)
-    layout = LayoutModel.model_construct(source_file_path=tmp_path / "layout.sqd", sidb_layout=Mock())
-    result = SinglePointResult.model_construct(parameter_point={}, results={0: None})
+    layout = LayoutModel(source_file_path=tmp_path / "layout.sqd", sidb_layout=Mock())
+    result = SinglePointResult((None,), frozenset(), frozenset())
     with (
         patch(
             "mnt.ode.simulation_worker.LayoutVisualizationService.create_charge_distribution_svgs", return_value=[None]
@@ -95,7 +95,7 @@ def test_invalid_settings_report_the_field(
     shutil.copyfile(Path(__file__).parent / "resources" / "or_gate.sqd", tmp_path / "layout.sqd")
     (tmp_path / "settings.json").write_text('{"physical_simulation": {"engine": "unknown"}}', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["simulation_worker", "domain", "100"])
+    monkeypatch.setattr(sys, "argv", ["simulation_worker", "domain"])
 
     assert simulation_worker.main() == 1
     assert "Invalid simulation input at physical_simulation.engine:" in capsys.readouterr().err

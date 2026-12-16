@@ -34,6 +34,8 @@ See [Contributing](contributing.md) for the local check commands.
 
 ## Publish a release
 
+This checkout builds `mnt-pyfiction` from a fixed Git commit. Before publishing the explorer, update the dependency to a tested fiction release available on PyPI, remove its Git override from `[tool.uv.sources]`, and regenerate `uv.lock`. Pull requests test the built explorer wheel with the checkout's locked dependencies. Manual dry runs and release jobs install the wheel with dependencies resolved from PyPI. The upload requires that installation to succeed on every release platform.
+
 Publish a GitHub Release from a version tag such as `v1.2.3`. The [CD workflow](https://github.com/cda-tum/mnt-opdom-explorer/actions/workflows/cd.yml) builds the wheel from the source distribution and smoke-tests the installed application across the release platform matrix. After the checks pass, the release workflow publishes both artifacts using PyPI Trusted Publishing.
 
 The [trusted publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `mnt-ode` must identify repository `cda-tum/mnt-opdom-explorer`, workflow `cd.yml`, and environment `pypi`.

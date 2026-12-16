@@ -22,6 +22,7 @@ from mnt.ode.models import (
 from mnt.ode.services import OperationalDomainService, SQDFileService
 from mnt.ode.viewmodels.operational_domain import OperationalDomainViewModel
 from mnt.ode.views.operational_domain import OperationalDomainView
+from mnt.pyfiction.sidb import sidb_layout
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
 
 def test_inspect_processed_domain(qtbot: QtBot) -> None:
     """Plot returned CSV, inspect a point once and recover from a failed point."""
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=None)
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
     settings = ApplicationSettingsModel()
     vm = OperationalDomainViewModel(layout, settings, OperationalDomainPlotOptions())
     view = OperationalDomainView(vm)
@@ -84,7 +85,7 @@ def test_point_inspection_uses_configured_grid(
     qtbot: QtBot, clicked: tuple[float, float], snapped: tuple[float, float]
 ) -> None:
     """The simulation, plot marker and label must agree on the selected grid point."""
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=None)
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
     settings = ApplicationSettingsModel()
     domain = settings.operational_domain
     domain.x_sweep = SweepDimensionModel(
@@ -123,7 +124,7 @@ def test_inspection_bounds_match_the_native_grid(qtbot: QtBot) -> None:
     y = ParameterRangeModel(min_val=4.8, max_val=4.999998, step_size=0.1)
     settings.operational_domain.x_sweep.parameter_range = x
     settings.operational_domain.y_sweep.parameter_range = y
-    native = OperationalDomainService.calculate_operational_domain(layout, settings).op_domain
+    native = OperationalDomainService.calculate_operational_domain(layout, settings)
     endpoint = max(tuple(point.get_parameters()) for point in native)
     vm = OperationalDomainViewModel(layout, settings, OperationalDomainPlotOptions())
     vm._on_plot_task_finished(Figure(), "")
@@ -134,7 +135,7 @@ def test_inspection_bounds_match_the_native_grid(qtbot: QtBot) -> None:
 
 def test_failed_domain_and_plot_can_be_retried(qtbot: QtBot) -> None:
     """Release the busy state after either the native calculation or plotting fails."""
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=None)
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
     pool = Mock(spec=QThreadPool)
     pool.start.side_effect = lambda task: task.run()
     vm = OperationalDomainViewModel(
@@ -159,7 +160,7 @@ def test_failed_domain_and_plot_can_be_retried(qtbot: QtBot) -> None:
 
 def test_disposed_vm_cancels_and_ignores_late_completions(qtbot: QtBot) -> None:
     """Navigation cancels the process before any late replies can update the screen."""
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=None)
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
     pool = Mock(spec=QThreadPool)
     vm = OperationalDomainViewModel(
         layout, ApplicationSettingsModel(), OperationalDomainPlotOptions(), thread_pool=pool

@@ -1,4 +1,4 @@
-"""Run GIL-holding pyfiction simulations outside the Qt event loop."""
+"""Run cancellable native simulations in an isolated process."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Literal
 
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
 
-from mnt.pyfiction import sidb_111_lattice, write_sqd_layout
+from mnt.pyfiction.sidb.io import write_sqd_layout
 
 if TYPE_CHECKING:
     from .models import ApplicationSettingsModel, LayoutModel, SimulationSweepPointType
@@ -59,7 +59,6 @@ class NativeSimulationProcess(QObject):
             self._operation = "domain" if point is None else "point"
             if point is not None:
                 (job / "point.json").write_text(json.dumps(point), encoding="utf-8")
-            orientation = "111" if isinstance(layout.sidb_layout, sidb_111_lattice) else "100"
 
             process = QProcess(self)
             self._process = process
@@ -74,7 +73,7 @@ class NativeSimulationProcess(QObject):
                 environment.insert("__PYVENV_LAUNCHER__", executable)
                 process.setProcessEnvironment(environment)
                 executable = getattr(sys, "_base_executable", executable)
-            process.start(executable, ["-m", "mnt.ode.simulation_worker", self._operation, orientation])
+            process.start(executable, ["-m", "mnt.ode.simulation_worker", self._operation])
         except Exception as exc:
             logger.exception("Could not start native simulation")
             self.cancel()

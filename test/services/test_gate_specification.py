@@ -7,16 +7,10 @@ from unittest.mock import patch
 
 import pytest
 
-from mnt.ode.models import ApplicationSettingsModel, BooleanFunction, InputSignalEncoding, LayoutModel, SweepDimension
+from mnt.ode.models import ApplicationSettingsModel, BooleanFunction, LayoutModel, SweepDimension
 from mnt.ode.services import OperationalDomainError, OperationalDomainService, SimulationError, SimulationService
-from mnt.ode.services.gate_specification import input_iterator_params
-from mnt.pyfiction import (
-    bdl_input_iterator_params,
-    operational_status,
-    sidb_100_lattice,
-    sidb_111_lattice,
-    sidb_technology,
-)
+from mnt.ode.services.gate_specification import input_wire_threshold
+from mnt.pyfiction.sidb import lattice, lattice_site, sidb_dot_tag, sidb_layout
 
 
 @pytest.mark.parametrize(
@@ -24,11 +18,11 @@ from mnt.pyfiction import (
 )
 def test_invalid_gate_is_rejected_before_simulation(inputs: int, outputs: int, message: str) -> None:
     """Both services reject missing, extra or incompatible primary pairs before computation."""
-    lattice = sidb_100_lattice()
-    for i, kind in enumerate([sidb_technology.cell_type.INPUT] * inputs + [sidb_technology.cell_type.OUTPUT] * outputs):
-        lattice.assign_cell_type((10 * i, 0), kind)
-        lattice.assign_cell_type((10 * i + 3, 0), kind)
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=lattice)
+    surface = sidb_layout()
+    for i, kind in enumerate([sidb_dot_tag.INPUT] * inputs + [sidb_dot_tag.OUTPUT] * outputs):
+        surface.assign_sidb(lattice_site(10 * i, 0), kind)
+        surface.assign_sidb(lattice_site(10 * i + 3, 0), kind)
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=surface)
     settings = ApplicationSettingsModel()
     with (
         patch("mnt.ode.services.operational_domain_service.operational_domain_grid_search") as domain,
@@ -42,36 +36,32 @@ def test_invalid_gate_is_rejected_before_simulation(inputs: int, outputs: int, m
         point.assert_not_called()
 
 
-@pytest.mark.parametrize("lattice_type", [sidb_100_lattice, sidb_111_lattice])
+@pytest.mark.parametrize("si111", [False, True])
 @pytest.mark.parametrize("second_input", [7, 13])
-def test_input_wire_spacing(lattice_type: type, second_input: int) -> None:
+def test_input_wire_spacing(second_input: int, *, si111: bool) -> None:
     """Preserve native spacing for separate inputs and diagnose inseparable inputs on either lattice."""
-    lattice = lattice_type()
+    surface = sidb_layout(lattice.si_111_1x1() if si111 else lattice.si_100_2x1())
     for x in (3, 5, second_input, second_input + 2):
-        lattice.assign_cell_type((x, 4), sidb_technology.cell_type.INPUT)
+        surface.assign_sidb(lattice_site(x, 4), sidb_dot_tag.INPUT)
     if second_input == 7:
         with pytest.raises(ValueError, match=r"2 input BDL pairs.*1 input wire"):
-            input_iterator_params(lattice, InputSignalEncoding.DISTANCE)
+            input_wire_threshold(surface)
     else:
-        params = input_iterator_params(lattice, InputSignalEncoding.DISTANCE)
-        default_spacing = bdl_input_iterator_params().bdl_wire_params.threshold_bdl_interdistance
-        assert params.bdl_wire_params.threshold_bdl_interdistance == default_spacing
+        assert input_wire_threshold(surface) == pytest.approx(2.0)
 
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_or_gate_input_wires(gate_layout: LayoutModel, *, reverse: bool) -> None:
     """The compact example has four operational input patterns regardless of SQD cell order."""
     original = gate_layout.sidb_layout
-    assert isinstance(original, sidb_100_lattice)
-    lattice = sidb_100_lattice()
-    cells = list(original.cells())
+    surface = sidb_layout(original.get_lattice())
+    cells = original.sidbs()
     for cell in reversed(cells) if reverse else cells:
-        lattice.assign_cell_type(cell, original.get_cell_type(cell))
-    layout = LayoutModel(source_file_path=gate_layout.source_file_path, sidb_layout=lattice)
+        surface.assign_sidb(cell, original.get_dot_tag(cell))
+    layout = LayoutModel(source_file_path=gate_layout.source_file_path, sidb_layout=surface)
     settings = ApplicationSettingsModel()
     settings.gate_function.boolean_function = BooleanFunction.OR
-    params = input_iterator_params(lattice, settings.gate_function.input_signal_encoding)
-    assert params.bdl_wire_params.threshold_bdl_interdistance == pytest.approx(1.5)
+    assert input_wire_threshold(surface) == pytest.approx(1.5)
     point = {SweepDimension.EPSILON_R: 6.0, SweepDimension.LAMBDA_TF: 3.5}
     result = SimulationService.run_simulation_at_point(layout, settings, point)
-    assert result.operational_patterns == dict.fromkeys(range(4), operational_status.OPERATIONAL)
+    assert result.operational_patterns == set(range(4))

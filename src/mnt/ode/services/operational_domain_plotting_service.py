@@ -5,22 +5,20 @@ from __future__ import annotations
 import csv
 import io
 import logging
-import tempfile
 from itertools import chain
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, TypeAlias, cast
+from typing import TYPE_CHECKING, ClassVar, TypeAlias, cast
 
-from mnt.pyfiction import (
-    critical_temperature_domain,
-    write_critical_temperature_domain,
-    write_operational_domain,
-    write_operational_domain_params,
+from mnt.pyfiction.sidb.simulation.io import (
+    write_critical_temperature_domain_to_string,
+    write_operational_domain_to_string,
 )
+from mnt.pyfiction.sidb.simulation.logic import critical_temperature_domain
 
-from ..models import OperationalDomainPlotOptions, OperationalDomainResultModel, SweepDimension
+from ..models import OperationalDomainPlotOptions, SweepDimension
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
 
     import numpy as np
     from matplotlib.axes import Axes
@@ -28,8 +26,11 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
     from matplotlib.image import AxesImage
     from mpl_toolkits.mplot3d.axis3d import Axis
+    from numpy.typing import NDArray
 
-    NpFloatArray: TypeAlias = np.ndarray[Any, np.dtype[np.float64]]
+    from ..models import OperationalDomainResultType
+
+    NpFloatArray: TypeAlias = NDArray[np.float64]
 
 logger = logging.getLogger(__name__)
 
@@ -54,41 +55,27 @@ class OperationalDomainPlottingService:
     }
 
     @staticmethod
-    def write_domain_csv(result: OperationalDomainResultModel, path: Path) -> None:
-        """Write a native result using the numeric status tags consumed by the plotter."""
-        params = write_operational_domain_params()
-        params.operational_tag = "1"
-        params.non_operational_tag = "0"
-        if isinstance(result.op_domain, critical_temperature_domain):
-            write_critical_temperature_domain(result.op_domain, str(path), params)
-        else:
-            write_operational_domain(result.op_domain, str(path), params)
+    def domain_csv(domain: OperationalDomainResultType) -> str:
+        """Serialize a native domain using fiction's numeric operational status tags.
+
+        Returns:
+            A CSV string including its sweep headers and any critical temperatures.
+        """
+        if isinstance(domain, critical_temperature_domain):
+            return write_critical_temperature_domain_to_string(domain)
+        return write_operational_domain_to_string(domain)
 
     @staticmethod
     def plot_operational_domain(
-        op_domain_result: OperationalDomainResultModel,
-        plot_options: OperationalDomainPlotOptions,
-    ) -> Figure | None:
-        """Plot an in-process pyfiction result.
+        domain: OperationalDomainResultType, plot_options: OperationalDomainPlotOptions
+    ) -> Figure:
+        """Plot an in-process native result.
 
         Returns:
-            An unmanaged figure or None if there is no domain.
-
-        Raises:
-            PlottingError: If the domain cannot be exported or plotted.
+            The operational or temperature figure.
         """
-        if op_domain_result.op_domain is None:
-            return None
-        try:
-            with tempfile.TemporaryDirectory() as folder:
-                path = Path(folder) / "domain.csv"
-                OperationalDomainPlottingService.write_domain_csv(op_domain_result, path)
-                return OperationalDomainPlottingService.plot_csv(path, plot_options)
-        except PlottingError:
-            raise
-        except Exception as exc:
-            msg = f"Failed to plot operational domain: {exc}"
-            raise PlottingError(msg) from exc
+        data = OperationalDomainPlottingService.domain_csv(domain)
+        return OperationalDomainPlottingService.plot_csv(data.encode(), plot_options)
 
     @staticmethod
     def plot_csv(source: bytes | Path, plot_options: OperationalDomainPlotOptions) -> Figure:
