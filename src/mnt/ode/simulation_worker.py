@@ -10,9 +10,10 @@ from typing import TYPE_CHECKING
 
 from pydantic import TypeAdapter, ValidationError
 
-from mnt.pyfiction import read_sqd_layout_100, read_sqd_layout_111
+from mnt.pyfiction.sidb.io import read_sqd_layout
+from mnt.pyfiction.sidb.simulation.logic import operational_status
 
-from .models import ApplicationSettingsModel, LayoutModel, OperationalStatus, SimulationSweepPointType
+from .models import ApplicationSettingsModel, LayoutModel, SimulationSweepPointType
 from .services import (
     LayoutVisualizationService,
     OperationalDomainPlottingService,
@@ -35,16 +36,16 @@ def _write_ground_states(layout: LayoutModel, result: SinglePointResult) -> None
     Raises:
         ValueError: If no input has a renderable charge distribution.
     """
-    count = max(result.results.keys() | result.operational_patterns.keys(), default=-1) + 1
     charge_layouts = []
-    statuses = []
-    kink_statuses = []
-    for index in range(count):
-        pattern = result.results.get(index)
+    for pattern in result.results:
         states = pattern.groundstates() if pattern is not None else []
         charge_layouts.append(states[0] if states else None)
-        statuses.append(result.operational_patterns.get(index))
-        kink_statuses.append(OperationalStatus.NON_OPERATIONAL if index in result.kink_induced_patterns else None)
+    indices = range(len(result.results))
+    statuses = [
+        operational_status.OPERATIONAL if i in result.operational_patterns else operational_status.NON_OPERATIONAL
+        for i in indices
+    ]
+    kink_statuses = [operational_status.NON_OPERATIONAL if i in result.kink_induced_patterns else None for i in indices]
     svgs = LayoutVisualizationService.create_charge_distribution_svgs(
         original_layout=layout.sidb_layout,
         charge_layouts=charge_layouts,
@@ -57,7 +58,7 @@ def _write_ground_states(layout: LayoutModel, result: SinglePointResult) -> None
     for index, svg in enumerate(svgs):
         if svg:
             Path(f"{index}.svg").write_bytes(svg)
-    Path("patterns.json").write_text(json.dumps(count), encoding="utf-8")
+    Path("patterns.json").write_text(json.dumps(len(svgs)), encoding="utf-8")
 
 
 def main() -> int:
@@ -68,17 +69,17 @@ def main() -> int:
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("domain", "point"))
-    parser.add_argument("orientation", choices=("100", "111"))
     args = parser.parse_args()
     try:
         layout_path = Path("layout.sqd")
-        read_layout = read_sqd_layout_100 if args.orientation == "100" else read_sqd_layout_111
-        layout = LayoutModel(source_file_path=layout_path, sidb_layout=read_layout(str(layout_path)))
+        layout = LayoutModel(source_file_path=layout_path, sidb_layout=read_sqd_layout(str(layout_path)))
         settings = ApplicationSettingsModel.model_validate_json(Path("settings.json").read_bytes())
         if args.mode == "domain":
             _progress(0, "Calculating operational domain...")
             domain = OperationalDomainService.calculate_operational_domain(layout, settings)
-            OperationalDomainPlottingService.write_domain_csv(domain, Path("domain.csv"))
+            Path("domain.csv").write_text(
+                OperationalDomainPlottingService.domain_csv(domain), encoding="utf-8", newline=""
+            )
         else:
             point: SimulationSweepPointType = TypeAdapter(SimulationSweepPointType).validate_json(
                 Path("point.json").read_bytes()

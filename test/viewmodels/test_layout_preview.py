@@ -11,6 +11,7 @@ from PyQt6.QtCore import QCoreApplication, QEvent, QThreadPool
 from mnt.ode.models import InputSignalEncoding, LayoutModel
 from mnt.ode.viewmodels.layout_preview import MAX_INPUT_INDEX, LayoutPreviewViewModel
 from mnt.ode.views.layout_visualization import LayoutVisualizationWidget
+from mnt.pyfiction.sidb import sidb_layout
 
 if TYPE_CHECKING:
     import pytest
@@ -23,7 +24,7 @@ def test_slider_coalesces_patterns_and_encoding_changes(qtbot: QtBot) -> None:
     vm = LayoutPreviewViewModel(Mock(), pool)
     widget = LayoutVisualizationWidget(vm)
     qtbot.addWidget(widget)
-    vm.set_layout(LayoutModel(source_file_path=Path("many.sqd"), sidb_layout=None))
+    vm.set_layout(LayoutModel(source_file_path=Path("many.sqd"), sidb_layout=sidb_layout()))
     first = pool.start.call_args.args[0]
     count = 1 << 40
     svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="2"/></svg>'
@@ -67,7 +68,7 @@ def test_replacement_waits_only_for_active_preview(qtbot: QtBot) -> None:
     pool = Mock(spec=QThreadPool)
     vm = LayoutPreviewViewModel(Mock(), pool)
     for name in ["first.sqd", "second.sqd", "last.sqd"]:
-        vm.set_layout(LayoutModel(source_file_path=Path(name), sidb_layout=None))
+        vm.set_layout(LayoutModel(source_file_path=Path(name), sidb_layout=sidb_layout()))
     assert pool.start.call_count == 1
     old = pool.start.call_args.args[0]
     with qtbot.assertNotEmitted(vm.layout_prepared):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from pydantic import (
     BaseModel,
@@ -15,7 +15,9 @@ from pydantic import (
     model_validator,
 )
 
-from mnt.pyfiction import (
+from mnt.pyfiction.sidb.simulation import sidb_simulation_engine
+from mnt.pyfiction.sidb.simulation.logic import input_bdl_configuration, operational_condition, sweep_parameter
+from mnt.pyfiction.synthesis import (
     create_and_tt,
     create_nand_tt,
     create_nor_tt,
@@ -23,10 +25,6 @@ from mnt.pyfiction import (
     create_xnor_tt,
     create_xor_tt,
     dynamic_truth_table,
-    input_bdl_configuration,
-    operational_condition,
-    sidb_simulation_engine,
-    sweep_parameter,
 )
 
 from .settings_constants import (
@@ -57,7 +55,7 @@ from .settings_constants import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from pydantic_core.core_schema import FieldValidationInfo
+    from pydantic import ValidationInfo
 
 
 # Enums for categorical settings
@@ -223,9 +221,7 @@ class SweepDimensionModel(BaseModel):
 
     @field_validator("parameter_range", mode="before")
     @classmethod
-    def ensure_parameter_range(
-        cls, v: ParameterRangeModel | dict[str, Any] | None, info: FieldValidationInfo
-    ) -> ParameterRangeModel | dict[str, Any] | None:
+    def ensure_parameter_range(cls, v: object, info: ValidationInfo) -> object:
         """Use the dimension's default range for a null value in settings.
 
         Args:

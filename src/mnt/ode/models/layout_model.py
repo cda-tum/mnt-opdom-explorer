@@ -1,27 +1,19 @@
-"""Data model for representing the loaded SiDB layout."""
+"""A loaded layout and its original SQD file."""
 
 from __future__ import annotations
 
-from pathlib import Path  # noqa: TC003 - Needed for Pydantic Field type
-from typing import TypeAlias
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, Field
+if TYPE_CHECKING:
+    from pathlib import Path
 
-from mnt.pyfiction import (
-    charge_distribution_surface_100,
-    charge_distribution_surface_111,
-    sidb_100_lattice,
-    sidb_111_lattice,
-)
-
-SiDBLayoutType: TypeAlias = sidb_100_lattice | sidb_111_lattice
-SiDBChargeLayoutType: TypeAlias = charge_distribution_surface_100 | charge_distribution_surface_111
+    from mnt.pyfiction.sidb import sidb_layout
 
 
-class LayoutModel(BaseModel):
-    """A loaded SQD file and its native Si(100) or Si(111) lattice."""
+@dataclass(frozen=True, slots=True)
+class LayoutModel:
+    """Keep the original file name alongside the parsed lattice."""
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    source_file_path: Path = Field(..., description="Path to the source SQD file")
-    sidb_layout: SiDBLayoutType | None = Field(..., description="Layout object from mnt.pyfiction")
+    source_file_path: Path
+    sidb_layout: sidb_layout
