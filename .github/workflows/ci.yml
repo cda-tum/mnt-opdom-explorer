@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-tests.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     permissions:
       contents: read
     with:
@@ -56,18 +56,18 @@ jobs:
 
   coverage:
     needs: tests
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-coverage.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     permissions:
       contents: read
       id-token: write
 
   packaging:
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-build.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-python-packaging-build.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     permissions:
       contents: read
 
   docs:
-    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-docs.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-docs.yml@e83939ee416074b48eccb2022767de812c701465 # v3.1.1
     permissions:
       contents: read
       actions: read
