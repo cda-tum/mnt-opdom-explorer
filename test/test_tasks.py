@@ -12,6 +12,7 @@ from matplotlib.figure import Figure
 from mnt.ode.models import InputSignalEncoding, LayoutModel, OperationalDomainPlotOptions
 from mnt.ode.services import LayoutVisualizationService, SQDFileService
 from mnt.ode.tasks import GenerateLayoutPreviewTask, LoadFileTask, PlotOperationalDomainTask
+from mnt.pyfiction.sidb import sidb_layout
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
@@ -29,11 +30,13 @@ def test_unexpected_file_error_identifies_the_failed_request(qtbot: QtBot) -> No
 
 def test_preview_error_returns_empty_selection(qtbot: QtBot) -> None:
     """Allow the preview consumer to clear the pattern count and image after a failure."""
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=None)
-    task = GenerateLayoutPreviewTask(LayoutVisualizationService(), layout, InputSignalEncoding.DISTANCE, 0)
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=sidb_layout())
+    task = GenerateLayoutPreviewTask(LayoutVisualizationService(), layout, InputSignalEncoding.DISTANCE, 1)
     with qtbot.waitSignal(task.signals.finished) as done:
         task.run()
-    assert done.args == [0, None, "SiDB layout cannot be None."]
+    count, image, message = done.args
+    assert (count, image) == (0, None)
+    assert "Input index 1 is outside" in message
 
 
 def test_loaded_file_can_preview_last_input(qtbot: QtBot) -> None:

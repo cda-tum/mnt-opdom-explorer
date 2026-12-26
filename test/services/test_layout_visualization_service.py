@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import dist
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -14,18 +15,14 @@ from PyQt6.QtSvg import QSvgRenderer
 
 from mnt.ode.models import InputSignalEncoding, LayoutModel, LayoutVisualizationOptions
 from mnt.ode.services import LayoutVisualizationError, LayoutVisualizationService
-from mnt.ode.utils.pixmap_conversion import render_pixmap
-from mnt.pyfiction import (
-    bdl_pair,
-    charge_distribution_surface_100,
-    offset_coordinate,
-    operational_status,
-    sidb_100_lattice,
-    sidb_111_lattice,
-    sidb_technology,
-)
+from mnt.ode.services.gate_specification import input_wire_threshold
+from mnt.pyfiction.sidb import charge_distribution, lattice, lattice_site, sidb_dot_tag, sidb_layout, site_at_row
+from mnt.pyfiction.sidb.model import sidb_charge_state
+from mnt.pyfiction.sidb.simulation.logic import bdl_input_iterator, bdl_pair, operational_status
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pytestqt.qtbot import QtBot
 
 SERVICE = "mnt.ode.services.layout_visualization_service"
@@ -33,7 +30,7 @@ SERVICE = "mnt.ode.services.layout_visualization_service"
 
 def test_input_pattern_batch_and_lazy_selection(gate_layout: LayoutModel) -> None:
     """A missing layout preserves its slot, and a 40-input gate only visits the requested index."""
-    with patch(f"{SERVICE}.bdl_input_iterator_100") as factory:
+    with patch(f"{SERVICE}.bdl_input_iterator") as factory:
         iterator = factory.return_value
         iterator.num_input_pairs.return_value = 1
         iterator.__getitem__.return_value.get_layout.side_effect = [None, gate_layout.sidb_layout]
@@ -55,22 +52,18 @@ def test_input_pattern_batch_and_lazy_selection(gate_layout: LayoutModel) -> Non
         iterator.__getitem__.assert_called_once_with(171)
 
 
-def test_native_iterator_failure_and_missing_layout(gate_layout: LayoutModel) -> None:
-    """Wrap construction errors for the preview worker and reject a missing native layout."""
+def test_native_iterator_failure(gate_layout: LayoutModel) -> None:
+    """Wrap wire detection errors for the preview worker."""
     with (
-        patch(f"{SERVICE}.input_iterator_params", side_effect=ValueError("could not detect wires")),
+        patch(f"{SERVICE}.input_wire_threshold", side_effect=ValueError("could not detect wires")),
         pytest.raises(LayoutVisualizationError, match="could not detect wires"),
     ):
         LayoutVisualizationService.create_layout_preview(gate_layout, InputSignalEncoding.DISTANCE, 0)
-    missing = LayoutModel(source_file_path=Path("empty.sqd"), sidb_layout=None)
-    with pytest.raises(LayoutVisualizationError, match="SiDB layout cannot be None"):
-        LayoutVisualizationService.create_layout_preview(missing, InputSignalEncoding.DISTANCE, 0)
 
 
 def test_charge_batch_shapes(gate_layout: LayoutModel) -> None:
     """Status arrays must describe the same input patterns as the charge layouts."""
     layout = gate_layout.sidb_layout
-    assert layout is not None
     render = LayoutVisualizationService.create_charge_distribution_svgs
     assert render(layout, []) == []
     with pytest.raises(LayoutVisualizationError, match="operational_statuses"):
@@ -82,15 +75,17 @@ def test_charge_batch_shapes(gate_layout: LayoutModel) -> None:
 def test_charge_status_symbols(gate_layout: LayoutModel) -> None:
     """Keep missing patterns, show both input bits and distinguish a kink from a regular failure."""
     layout = gate_layout.sidb_layout
-    assert layout is not None
-    charged = charge_distribution_surface_100(layout)
+    patterns = bdl_input_iterator(layout, threshold_bdl_interdistance=input_wire_threshold(layout))
+    charges = [charge_distribution(patterns[i].get_layout(), sidb_charge_state.NEGATIVE) for i in (1, 2, 3)]
     good, bad = operational_status.OPERATIONAL, operational_status.NON_OPERATIONAL
     with patch.dict("sys.modules", {"matplotlib.colors": None}):
         missing, success, failure, kink = LayoutVisualizationService.create_charge_distribution_svgs(
-            layout, [None, charged, charged, charged], [None, good, bad, bad], [None, None, None, bad]
+            layout, [None, *charges], [None, good, bad, bad], [None, None, None, bad]
         )
     assert missing is None
     assert success
+    rendered_sites = fromstring(success).findall("{*}circle")  # noqa: S314 - generated in this test
+    assert len(rendered_sites) == charges[0].size() < layout.num_dots()
     assert b'aria-label="Operational"' in success
     assert b'aria-label="Input 0"' in success
     assert b'aria-label="Input 1"' in success
@@ -105,13 +100,10 @@ def test_charge_status_symbols(gate_layout: LayoutModel) -> None:
 def test_unavailable_annotations_preserve_charges(gate_layout: LayoutModel, *, outside: bool) -> None:
     """Detection failures and pairs outside the gate omit only the annotations."""
     layout = gate_layout.sidb_layout
-    assert layout is not None
-    charged = charge_distribution_surface_100(layout)
+    charged = charge_distribution(layout, sidb_charge_state.NEGATIVE)
     with patch(f"{SERVICE}.detect_bdl_pairs") as detect:
         if outside:
-            detect.return_value = [
-                bdl_pair(sidb_technology.cell_type.OUTPUT, offset_coordinate(200, 200), offset_coordinate(201, 200))
-            ]
+            detect.return_value = [bdl_pair(sidb_dot_tag.OUTPUT, lattice_site(200, 200), lattice_site(201, 200))]
         else:
             detect.side_effect = ValueError("unavailable pairs")
         (svg,) = LayoutVisualizationService.create_charge_distribution_svgs(
@@ -126,24 +118,19 @@ def test_unavailable_annotations_preserve_charges(gate_layout: LayoutModel, *, o
 
 
 @pytest.mark.parametrize(
-    ("lattice_type", "pitch_x", "pitch_y", "basis_x", "basis_y"),
-    [(sidb_100_lattice, 0.384, 0.768, 0.0, 0.225), (sidb_111_lattice, 0.665, 0.384, 0.33255, 0.192)],
+    "make_surface",
+    [lattice.si_100_2x1, lattice.si_111_1x1, lambda: lattice("oblique", (4, 1), (1.2, 6), [(0.2, 0.3), (1.2, 2)])],
+    ids=["Si(100)", "Si(111)", "oblique"],
 )
-def test_surface_atoms_and_grid_at_physical_sites(
-    qtbot: QtBot,
-    lattice_type: type[sidb_100_lattice | sidb_111_lattice],
-    pitch_x: float,
-    pitch_y: float,
-    basis_x: float,
-    basis_y: float,
-) -> None:
-    """Check both reconstructions against their physical basis at single and triple resolution."""
+def test_surface_atoms_and_grid_at_physical_sites(qtbot: QtBot, make_surface: Callable[[], lattice]) -> None:
+    """Check both reconstructions and a custom SQD surface against their native nanometer positions."""
     del qtbot  # A GUI application owns the pixmaps.
-    lattice = lattice_type((4, 4))
-    occupied = [(0, 0), (4, 0), (0, 1), (2, 4)]
+    surface = make_surface()
+    layout = sidb_layout(surface)
+    occupied = [(-3, -2), (1, -2), (-3, -1), (-1, 2)]
     for site in occupied:
-        lattice.assign_cell_type(site, sidb_technology.cell_type.NORMAL)
-    model = LayoutModel(source_file_path=Path("surface.sqd"), sidb_layout=lattice)
+        layout.assign_sidb(site_at_row(*site))
+    model = LayoutModel(source_file_path=Path("surface.sqd"), sidb_layout=layout)
     opts = LayoutVisualizationOptions(background_color="black", neutral_dot_color="#f001", highlight_fill_color="white")
     (svg,) = LayoutVisualizationService.create_layout_svgs(model, InputSignalEncoding.DISTANCE, opts)
     assert svg
@@ -152,15 +139,19 @@ def test_surface_atoms_and_grid_at_physical_sites(
     vx, vy, vw, vh = map(float, root.attrib["viewBox"].split())
     circles = [(float(c.attrib["cx"]), float(c.attrib["cy"])) for c in root.findall("{*}circle")]
     assert len(circles) == len(occupied)
-    scale = max(x for x, y in circles if y == 0) / (4 * pitch_x)
+    # The first two occupied sites are on the same row, four cells apart.
+    anchor = surface.nm_position(site_at_row(*occupied[0]))
+    scale = dist(circles[0], circles[1]) / dist(anchor, surface.nm_position(site_at_row(*occupied[1])))
     renderer = QSvgRenderer(QByteArray(svg))
     assert renderer.isValid()
     for ratio in (1, 3):
-        image = render_pixmap(renderer, renderer.defaultSize(), ratio).toImage()
-        for x, row in [*occupied, (1, 0), (1, 1), (2, 2), (3, 3)]:
-            cell_y, basis = divmod(row, 2)
-            px = round(((x * pitch_x + basis * basis_x) * scale - vx) * image.width() / vw)
-            py = round(((cell_y * pitch_y + basis * basis_y) * scale - vy) * image.height() / vh)
+        image = QImage(renderer.defaultSize() * ratio, QImage.Format.Format_ARGB32_Premultiplied)
+        with QPainter(image) as painter:
+            renderer.render(painter)
+        for x, row in [*occupied, (-2, -2), (-2, -1), (-1, 0), (0, 1)]:
+            nx, ny = surface.nm_position(site_at_row(x, row))
+            px = round(((nx - anchor[0]) * scale + circles[0][0] - vx) * image.width() / vw)
+            py = round(((ny - anchor[1]) * scale + circles[0][1] - vy) * image.height() / vh)
             color = image.pixelColor(px, py)
             if (x, row) in occupied:
                 assert color.name() == "#ffffff"
@@ -172,13 +163,13 @@ def test_surface_atoms_and_grid_at_physical_sites(
 
 def test_sparse_layout_svg_is_independent_of_empty_area() -> None:
     """A widely separated pair should not serialize the billions of sites between it."""
-    lattice = sidb_100_lattice((50_000, 50_000))
+    layout = sidb_layout()
     for site in [(0, 0), (50_000, 50_000)]:
-        lattice.assign_cell_type(site, sidb_technology.cell_type.NORMAL)
-    model = LayoutModel(source_file_path=Path("sparse.sqd"), sidb_layout=lattice)
+        layout.assign_sidb(site_at_row(*site))
+    model = LayoutModel(source_file_path=Path("sparse.sqd"), sidb_layout=layout)
     with (
-        patch(f"{SERVICE}.input_iterator_params") as wires,
-        patch(f"{SERVICE}.bdl_input_iterator_100") as iterator,
+        patch(f"{SERVICE}.input_wire_threshold") as wires,
+        patch(f"{SERVICE}.bdl_input_iterator") as iterator,
         patch(f"{SERVICE}.detect_bdl_pairs") as pairs,
     ):
         count, svg = LayoutVisualizationService.create_layout_preview(model, InputSignalEncoding.PRESENCE, 0)

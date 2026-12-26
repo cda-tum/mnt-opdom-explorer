@@ -49,9 +49,6 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
       - name: Run the installed GUI from the release wheel
-        env:
-          # mnt.pyfiction 0.8.0 only publishes an x64 wheel for Windows.
-          UV_PYTHON_ARCH: ${{ matrix.os == 'windows-11-arm' && 'x86_64' || '' }}
         run: uvx --python 3.14 nox --download-python always -s wheel
 
   publish:

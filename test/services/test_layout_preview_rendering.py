@@ -8,25 +8,26 @@ import pytest
 
 from mnt.ode.models import InputSignalEncoding, LayoutModel, LayoutVisualizationOptions
 from mnt.ode.services import LayoutVisualizationError, LayoutVisualizationService
-from mnt.pyfiction import charge_distribution_surface_111, sidb_111_lattice, sidb_charge_state, sidb_technology
+from mnt.pyfiction.sidb import charge_distribution, lattice, sidb_dot_tag, sidb_layout, site_at_row
+from mnt.pyfiction.sidb.model import sidb_charge_state
 
 
 def test_si111_input_and_charge_previews_share_pattern_labels() -> None:
     """The charge preview retains its input label and charge color when the preceding pattern is missing."""
-    lattice = sidb_111_lattice((12, 8))
-    lattice.assign_cell_type((3, 4), sidb_technology.cell_type.INPUT)
-    lattice.assign_cell_type((5, 4), sidb_technology.cell_type.INPUT)
-    lattice.assign_cell_type((9, 8), sidb_technology.cell_type.NORMAL)
-    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=lattice)
-    charges = charge_distribution_surface_111(lattice)
-    charges.assign_charge_state((9, 8), sidb_charge_state.POSITIVE)
+    native = sidb_layout(lattice.si_111_1x1())
+    native.assign_sidb(site_at_row(3, 4), sidb_dot_tag.INPUT)
+    native.assign_sidb(site_at_row(5, 4), sidb_dot_tag.INPUT)
+    native.assign_sidb(site_at_row(9, 8))
+    layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=native)
+    charges = charge_distribution(native, sidb_charge_state.NEGATIVE)
+    charges.assign_charge_state(site_at_row(9, 8), sidb_charge_state.POSITIVE)
     options = LayoutVisualizationOptions(
         show_grid_dots=False, negative_charge_color="#123456", positive_charge_color="#345678"
     )
 
     count, selected = LayoutVisualizationService.create_layout_preview(layout, InputSignalEncoding.PRESENCE, 1)
     missing, charged = LayoutVisualizationService.create_charge_distribution_svgs(
-        lattice, [None, charges], options=options
+        native, [None, charges], options=options
     )
 
     assert count == 2
