@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
@@ -68,7 +69,9 @@ def test_missing_file_returns_loader_message(qtbot: QtBot, tmp_path: Path) -> No
 
 def test_plot_task_emits_figure(qtbot: QtBot) -> None:
     """The plot task delivers a figure containing the worker's operational point."""
-    task = PlotOperationalDomainTask(b"epsilon_r,lambda_tf,operational status\n3,2,1\n", OperationalDomainPlotOptions())
+    payload = io.BytesIO()
+    np.savez(payload, epsilon_r=[3.0], lambda_tf=[2.0], allow_pickle=False, **{"operational status": [True]})
+    task = PlotOperationalDomainTask(payload.getvalue(), OperationalDomainPlotOptions())
     with qtbot.waitSignal(task.signals.finished) as done:
         task.run()
     figure, error = done.args
@@ -77,9 +80,11 @@ def test_plot_task_emits_figure(qtbot: QtBot) -> None:
     np.testing.assert_equal(figure.axes[0].lines[0].get_xydata(), [[3.0, 2.0]])
 
 
-def test_plot_task_reports_missing_csv_axis(qtbot: QtBot) -> None:
+def test_plot_task_reports_missing_axis(qtbot: QtBot) -> None:
     """The view receives the missing column name in place of a figure."""
-    task = PlotOperationalDomainTask(b"epsilon_r,operational status\n3,1\n", OperationalDomainPlotOptions())
+    payload = io.BytesIO()
+    np.savez(payload, epsilon_r=[3.0], allow_pickle=False, **{"operational status": [True]})
+    task = PlotOperationalDomainTask(payload.getvalue(), OperationalDomainPlotOptions())
     with qtbot.waitSignal(task.signals.finished) as done:
         task.run()
     assert done.args == [None, "Required columns missing from data: lambda_tf"]

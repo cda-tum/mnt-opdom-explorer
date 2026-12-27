@@ -26,7 +26,7 @@ Drag inside the plot to rotate it. Look along Z to see how the working regions o
 
 This view shows only the **54,589 operational points**. The color gradient follows the Y and Z coordinates. Every visible marker passes the chosen test. Points behind the front layer can be hard to see, so check more than one angle.
 
-For less work up front, select **Run Another Simulation** and try [Random Sampling or Flood Fill](methods.md) on the same grid. With these methods, a gap may contain untested points. Adding Z disables logarithmic axes and switches **Contour Tracing** to **Grid Search** if it was selected.
+For less work up front, select **Run Another Simulation** and try [Random Sampling or Flood Fill](methods.md) on the same grid. With these methods, a gap may contain untested points. Adding Z disables logarithmic axes. Choose **Contour Tracing** to follow the boundary surface in 3D.
 
 ## Inspect a 2D slice
 

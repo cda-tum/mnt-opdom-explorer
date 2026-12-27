@@ -25,7 +25,7 @@ def test_invalid_gate_is_rejected_before_simulation(inputs: int, outputs: int, m
     layout = LayoutModel(source_file_path=Path("gate.sqd"), sidb_layout=surface)
     settings = ApplicationSettingsModel()
     with (
-        patch("mnt.ode.services.operational_domain_service.operational_domain_grid_search") as domain,
+        patch("mnt.pyfiction.sidb.simulation.logic.operational_domain_grid_search") as domain,
         patch("mnt.ode.services.simulation_service.can_positive_charges_occur") as point,
     ):
         with pytest.raises(OperationalDomainError, match=message):
