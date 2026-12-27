@@ -13,8 +13,6 @@
     ":prHourlyLimitNone",
   ],
   enabledManagers: ["github-actions", "pre-commit", "pep621"],
-  // Let Renovate wait for CI. GitHub has no required status checks on main.
-  platformAutomerge: false,
   lockFileMaintenance: {
     enabled: true,
     automerge: true,
