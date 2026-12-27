@@ -26,7 +26,7 @@ repos:
       - id: trailing-whitespace
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -70,12 +70,12 @@ repos:
         args: [--offline]
 
   - repo: https://github.com/henryiii/validate-pyproject-schema-store
-    rev: 2026.12.15
+    rev: 2026.12.24
     hooks:
       - id: validate-pyproject
 
   - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.16
+    rev: 0.14.0
     hooks:
       - id: uv-lock
         args: [--check]
