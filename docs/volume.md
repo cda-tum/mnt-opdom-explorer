@@ -43,7 +43,7 @@ Repeat with another energy from the Z grid, leaving the other settings unchanged
 
 ## Map critical temperature in 3D
 
-Switch to the [Bestagon OR gate](https://raw.githubusercontent.com/cda-tum/fiction/v0.8.0/experiments/sidb_gate_libraries/bestagon_gates/or.sqd) to see how thermal tolerance varies across the volume.
+Switch to the [Bestagon OR gate](https://raw.githubusercontent.com/cda-tum/fiction/v0.9.0/experiments/sidb_gate_libraries/bestagon_gates/or.sqd) to see how thermal tolerance varies across the volume.
 
 1. Select **QuickExact**, **OR**, **Distance Encoding** and **Tolerate Kinks**. Choose **Flood Fill** and set **Random Samples** to 1,000.
 2. Set X to εᵣ and Y to λ<sub>TF</sub> in nm. Sweep both from 1 to 10 in steps of **0.15**. Select μ₋ for Z and sweep −0.50 to −0.10 eV in steps of **0.01 eV**.

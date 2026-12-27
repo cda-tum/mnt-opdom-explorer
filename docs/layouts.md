@@ -15,7 +15,7 @@ Inside each relevant `<dbdot>` element, mark the role of the SiDB with `<type>in
 </dbdot>
 ```
 
-The [bundled OR layout](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/test/resources/or_gate.sqd) contains full examples of both types. The explorer uses the lattice orientation in the SQD file. Files without a lattice designation default to Si(100).
+The [bundled OR layout](https://github.com/cda-tum/mnt-opdom-explorer/blob/main/test/resources/or_gate.sqd) contains full examples of both types. The explorer uses the lattice vectors and two basis sites recorded in the SQD file. If the file supplies only a lattice name, use `Si(100) 2x1` or `Si(111) 1x1`. Without a name or geometry, the reader defaults to Si(100). Incomplete geometry and unknown names without geometry cause a parsing error.
 
 ## Match the input encoding
 

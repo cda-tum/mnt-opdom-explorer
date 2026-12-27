@@ -15,7 +15,9 @@ from pydantic import (
     model_validator,
 )
 
-from mnt.pyfiction import (
+from mnt.pyfiction.sidb.simulation import sidb_simulation_engine, sweep_parameter
+from mnt.pyfiction.sidb.simulation.logic import input_bdl_configuration, operational_condition
+from mnt.pyfiction.synthesis import (
     create_and_tt,
     create_nand_tt,
     create_nor_tt,
@@ -23,10 +25,6 @@ from mnt.pyfiction import (
     create_xnor_tt,
     create_xor_tt,
     dynamic_truth_table,
-    input_bdl_configuration,
-    operational_condition,
-    sidb_simulation_engine,
-    sweep_parameter,
 )
 
 from .settings_constants import (

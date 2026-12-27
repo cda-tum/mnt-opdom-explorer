@@ -16,7 +16,8 @@ from mnt.ode.container import ServiceContainer
 from mnt.ode.viewmodels.welcome import WelcomeViewModel
 from mnt.ode.views.main_window import MainWindow
 from mnt.ode.views.welcome import Welcome
-from mnt.pyfiction import sidb_100_lattice, sidb_technology, write_sqd_layout
+from mnt.pyfiction.sidb import lattice_site, sidb_layout
+from mnt.pyfiction.sidb.io import write_sqd_layout
 
 if TYPE_CHECKING:
     import pytest
@@ -131,9 +132,9 @@ def test_gate_override_survives_return_to_settings_until_next_load(qtbot: QtBot,
     qtbot.addWidget(window)
     layout = tmp_path / "layout_nOr_OR.sqd"
     # Missing primary pairs make the simulator report which gate was used.
-    lattice = sidb_100_lattice()
-    lattice.assign_cell_type((0, 0), sidb_technology.cell_type.NORMAL)
-    lattice.assign_cell_type((3, 3), sidb_technology.cell_type.NORMAL)
+    lattice = sidb_layout()
+    lattice.assign_sidb(lattice_site(0, 0, 0))
+    lattice.assign_sidb(lattice_site(3, 3, 0))
     write_sqd_layout(lattice, str(layout))
     with qtbot.waitSignal(vm.settings_requested, timeout=15000):
         vm.welcome_vm.select_file(str(layout))

@@ -12,7 +12,8 @@ import pytest
 
 from mnt.ode.models import ApplicationSettingsModel, LayoutModel
 from mnt.ode.simulation_process import NativeSimulationProcess
-from mnt.pyfiction import read_sqd_layout_100, sidb_100_lattice, sidb_technology
+from mnt.pyfiction.sidb import lattice_site, sidb_layout
+from mnt.pyfiction.sidb.io import read_sqd_layout
 
 if TYPE_CHECKING:
     from pytestqt.qtbot import QtBot
@@ -26,7 +27,7 @@ def test_failed_start_and_native_error_allow_retry(
     controller = NativeSimulationProcess()
     settings = ApplicationSettingsModel()
     layout_path = Path(__file__).parent / "resources" / "or_gate.sqd"
-    gate = LayoutModel(source_file_path=layout_path, sidb_layout=read_sqd_layout_100(str(layout_path)))
+    gate = LayoutModel(source_file_path=layout_path, sidb_layout=read_sqd_layout(str(layout_path)))
 
     with monkeypatch.context() as missing_python:
         missing_python.setattr(sys, "executable", str(tmp_path / "missing-python"))
@@ -37,8 +38,8 @@ def test_failed_start_and_native_error_allow_retry(
         assert failed_start.args[0]
     assert not list(tmp_path.glob("mnt-ode-*"))
 
-    lattice = sidb_100_lattice()
-    lattice.assign_cell_type((0, 0), sidb_technology.cell_type.NORMAL)
+    lattice = sidb_layout()
+    lattice.assign_sidb(lattice_site(0, 0, 0))
     invalid_gate = LayoutModel(source_file_path=tmp_path / "invalid.sqd", sidb_layout=lattice)
     with qtbot.waitSignal(controller.failed, timeout=15000) as native_error:
         controller.start_domain(invalid_gate, settings)
@@ -61,7 +62,7 @@ def test_snapshot_write_failure_releases_job_directory(
     """A failed write after creating the layout snapshot cleans up the partial job."""
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     controller = NativeSimulationProcess()
-    layout = LayoutModel(source_file_path=tmp_path / "gate.sqd", sidb_layout=sidb_100_lattice())
+    layout = LayoutModel(source_file_path=tmp_path / "gate.sqd", sidb_layout=sidb_layout())
     with (
         patch.object(Path, "write_text", side_effect=OSError("disk full")),
         qtbot.waitSignal(controller.failed) as error,
