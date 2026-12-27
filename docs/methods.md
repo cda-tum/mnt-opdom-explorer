@@ -26,6 +26,12 @@ The budget applies to the whole search. A coordinate can be sampled more than on
 
 You can click inside a gap. The explorer runs a separate [point simulation](guide.md#inspect-a-point) at the nearest grid coordinate. This lets you inspect the inputs while keeping the original map unchanged.
 
+## Focus the sampling budget with Adaptive Sampling
+
+Choose **Adaptive Sampling** and set **Random Samples** to 10,000. Compare the spacing of the points near the boundary with the random sample above. The search uses initial results to decide where to spend the remaining budget.
+
+To repeat a search, enter a **Sampling seed** such as 133 and run twice with the same settings and fiction build. Clear the seed to let the next run choose a new one.
+
 ## Follow connected regions with Flood Fill
 
 1. Choose **Flood Fill**. Set **Random Samples** to 100 and run.

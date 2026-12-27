@@ -29,7 +29,7 @@ Follow the {doc}`OR gate walkthrough <guide>` and inspect the charge states at a
 :::{container} task-card
 **Find boundaries faster**
 
-{doc}`Compare four searches <methods>` and see how to distinguish failed points from gaps in the sampling.
+{doc}`Compare five searches <methods>` and see how to distinguish failed points from gaps in the sampling.
 :::
 
 :::{container} task-card
