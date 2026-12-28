@@ -32,7 +32,9 @@ uv run --locked nox -s lint
 uv run --locked nox -s docs
 ```
 
-The `minimums` session checks the declared minimum direct dependencies on the oldest supported Python version. The `lint` session runs the repository's hooks with prek. The `docs` session builds the Sphinx site into `docs/_build/html/` with warnings treated as errors.
+The `minimums` session checks the declared minimum direct dependencies on the oldest supported Python version. The `lint` session runs the repository's hooks with prek.
+
+The `docs` dependency group requires Python 3.13 or newer. The Nox `docs` session uses Python 3.14 and builds the Sphinx site into `docs/_build/html/` with warnings treated as errors.
 
 ## Refresh the GUI walkthroughs
 
