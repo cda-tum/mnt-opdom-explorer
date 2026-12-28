@@ -78,7 +78,7 @@ def test_charge_status_symbols(gate_layout: LayoutModel) -> None:
     patterns = bdl_input_iterator(layout, threshold_bdl_interdistance=input_wire_threshold(layout))
     charges = [charge_distribution(patterns[i].get_layout(), sidb_charge_state.NEGATIVE) for i in (1, 2, 3)]
     good, bad = operational_status.OPERATIONAL, operational_status.NON_OPERATIONAL
-    with patch.dict("sys.modules", {"matplotlib.colors": None}):
+    with patch.dict("sys.modules", {"pyqtgraph": None}):
         missing, success, failure, kink = LayoutVisualizationService.create_charge_distribution_svgs(
             layout, [None, *charges], [None, good, bad, bad], [None, None, None, bad]
         )
@@ -196,7 +196,7 @@ def test_sparse_layout_svg_is_independent_of_empty_area() -> None:
 def test_configured_layout_colors_render_in_qt(
     gate_layout: LayoutModel, color: str, expected: tuple[int, int, int, int]
 ) -> None:
-    """The preview preserves Matplotlib colors and alpha when Qt paints the SVG."""
+    """The preview preserves configured colors and alpha when Qt paints the SVG."""
     opts = LayoutVisualizationOptions(
         background_color="none",
         highlight_fill_color=color,

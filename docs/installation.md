@@ -45,3 +45,14 @@ The lockfile pins the dependencies used by the checkout. The repository also inc
 - If Qt reports a missing platform plugin or display, launch from your desktop session and use the exact Qt error to identify any missing distribution libraries. The [Qt requirements for Linux](https://doc.qt.io/qt-6/linux-requirements.html) list the X11 platform dependencies.
 - If the application opens but cannot load a gate, check the [layout requirements](layouts.md).
 - For help, use **Help → Documentation** to open the README, **Email Support** to open your mail client or **Report an Issue** to open the [GitHub issue tracker](https://github.com/cda-tum/mnt-opdom-explorer/issues). Include your OS, application and Python versions, and the exact error message.
+
+## 3D graphics
+
+3D plots require OpenGL 2.1 or later. Before a 3D sweep starts, the Explorer checks that PyOpenGL can use Qt’s graphics context. If the check fails, the Explorer keeps your settings and explains how to restore 3D plotting.
+
+- On Windows, install or update the graphics driver for your GPU. Qt’s software driver can report OpenGL support even when PyOpenGL cannot use it.
+- On Linux, install or update the OpenGL driver for your graphics hardware, such as Mesa.
+- On macOS, check for system updates.
+- If you’re using a remote desktop, try a local desktop session with OpenGL support.
+
+Restart the Explorer after changing the graphics setup. To continue in 2D without OpenGL, set **Z** to **None**.
