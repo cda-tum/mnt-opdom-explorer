@@ -35,7 +35,7 @@ class SettingsViewModel(QObject):
             initial_settings: The initial ApplicationSettingsModel. If None, defaults are used.
             parent: The parent QObject, if any.
         """
-        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
+        super().__init__(parent)
         self._settings = (
             ApplicationSettingsModel.model_validate(initial_settings.model_dump())
             if initial_settings is not None

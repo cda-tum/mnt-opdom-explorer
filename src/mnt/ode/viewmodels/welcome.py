@@ -27,7 +27,7 @@ class WelcomeViewModel(QObject):
         Args:
             parent: The parent QObject, if any.
         """
-        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
+        super().__init__(parent)
         self._loading = False
 
     @property

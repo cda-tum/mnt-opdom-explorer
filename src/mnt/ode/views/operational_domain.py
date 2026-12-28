@@ -56,7 +56,7 @@ def _supports_opengl(shared: QOpenGLContext) -> bool:
     if not surface.isValid() or not probe.makeCurrent(surface):
         return False
     try:
-        return bool(platform.GetCurrentContext())  # ty: ignore[missing-attribute] (installed by PyOpenGL at runtime)
+        return bool(platform.GetCurrentContext())
     finally:
         probe.doneCurrent()
 
@@ -109,7 +109,7 @@ class OperationalDomainView(QWidget):
             view_model: The ViewModel for operational domain logic.
             parent: Optional parent widget.
         """
-        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
+        super().__init__(parent)
         self._vm = view_model
         self._icon_loader = IconLoader()
         self._canvas: QWidget | None = None

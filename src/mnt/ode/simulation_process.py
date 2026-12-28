@@ -29,7 +29,7 @@ class NativeSimulationProcess(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         """Create an idle process controller for a result page."""
-        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
+        super().__init__(parent)
         self._process: QProcess | None = None
         self._directory: TemporaryDirectory[str] | None = None
         self._operation: Literal["domain", "point"] = "domain"

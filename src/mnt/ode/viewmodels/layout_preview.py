@@ -27,7 +27,7 @@ class LayoutPreviewViewModel(QObject):
 
     def __init__(self, service: LayoutVisualizationService, pool: QThreadPool, parent: QObject | None = None) -> None:
         """Start with an empty distance-encoded layout."""
-        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
+        super().__init__(parent)
         self._service = service
         self._pool = pool
         self._encoding = InputSignalEncoding.DISTANCE

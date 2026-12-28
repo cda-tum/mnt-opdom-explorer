@@ -748,7 +748,7 @@ requires-dist = [
     { name = "numpy", marker = "platform_machine == 'ARM64' and sys_platform == 'win32'", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2.14.4,<3" },
     { name = "pyopengl", specifier = ">=3.1.10" },
-    { name = "pyqt6", specifier = ">=6.12.1,<7" },
+    { name = "pyqt6", specifier = ">=6.12.2,<7" },
     { name = "pyqtgraph", specifier = ">=0.14.0" },
     { name = "qtawesome", specifier = ">=1.4.2" },
 ]
