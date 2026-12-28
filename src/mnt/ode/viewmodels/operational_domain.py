@@ -61,7 +61,7 @@ class OperationalDomainViewModel(QObject):
         thread_pool: QThreadPool | None = None,
     ) -> None:
         """Bind one layout and settings snapshot to the simulation session."""
-        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
+        super().__init__(parent)
         self._layout_model = layout_model
         self._settings = settings
         self._plot_options = plot_options

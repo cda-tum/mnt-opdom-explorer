@@ -37,7 +37,7 @@ class RangeSelectorWidget(QWidget):
             parent: The parent widget, if any.
             log_scale_checkbox: A checkbox owned by the surrounding UI. If omitted, the selector displays its own.
         """
-        super().__init__(parent)  # ty: ignore[invalid-argument-type] (PyQt6 incorrectly types parent as Self)
+        super().__init__(parent)
         self._init_ui(log_scale_checkbox)
 
     def _init_ui(self, log_scale_checkbox: QCheckBox | None) -> None:
