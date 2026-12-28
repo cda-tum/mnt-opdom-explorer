@@ -81,3 +81,30 @@ def test_temperature_palette(qtbot: QtBot) -> None:
     view = Domain2D(plot)
     qtbot.addWidget(view)
     assert not view.grab().isNull()
+
+
+@pytest.mark.parametrize(("passed_size", "failed_size", "visible"), [(0, 2, 2.0), (4, 0, 1.0)])
+def test_zero_size_hides_points(qtbot: QtBot, passed_size: int, failed_size: int, visible: float) -> None:
+    """A zero-size category contributes no scatter points or legend symbol."""
+    options = OperationalDomainPlotOptions(operational_marker_size=passed_size, non_operational_marker_size=failed_size)
+    data = DomainPlot(options, np.array([1.0, 2.0]), np.array([3.0, 4.0]), np.array([True, False]), None, None)
+    view = Domain2D(data)
+    qtbot.addWidget(view)
+    (layer,) = view.getPlotItem().items
+    np.testing.assert_equal(layer.getData()[0], [visible])
+    assert len(view.getPlotItem().legend.items) == 1
+
+
+def test_custom_plot_colors(qtbot: QtBot) -> None:
+    """The title, axes, legend and temperature scale accept configured color aliases."""
+    options = OperationalDomainPlotOptions(
+        title="Sweep", title_color="tab:red", background_color="tab:blue", label_color="0.5"
+    )
+    data = DomainPlot(options, np.array([1.0]), np.array([2.0]), np.array([True]), None, None)
+    view = Domain2D(data)
+    qtbot.addWidget(view)
+    plot = view.getPlotItem()
+    assert plot.getAxis("left").labelStyle["color"] == "#808080"
+    assert plot.legend.brush().color().name() == "#1f77b4"
+    assert plot.legend.labelTextColor().name() == "#808080"
+    assert Palette(data).colorbar().getAxis("left").labelStyle["color"] == "#808080"

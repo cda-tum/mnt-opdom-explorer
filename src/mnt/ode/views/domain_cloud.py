@@ -67,7 +67,9 @@ class DomainCloud(gl.GLViewWidget):
         self._has_temperature = data.kelvin is not None
         self._annotations = []
         show_failed = data.kelvin is not None and o.include_non_operational
-        mask = data.operational if not show_failed else np.ones_like(data.operational)
+        mask = np.where(
+            data.operational, o.operational_marker_size > 0, show_failed and o.non_operational_marker_size > 0
+        )
         if not mask.any():
             return
         positions = np.empty((mask.sum(), 3), dtype=np.float32)
@@ -147,7 +149,7 @@ class DomainCloud(gl.GLViewWidget):
                 font.setBold(is_label)
                 painter.setFont(font)
                 painter.drawText(QRectF(px - 50, py - 12, 100, 24), Qt.AlignmentFlag.AlignCenter, text)
-            if self.options.show_legend and not self._has_temperature:
+            if self.options.show_legend and not self._has_temperature and self.options.operational_marker_size:
                 painter.setPen(parse_color(self.options.label_color))
                 painter.drawText(28, 22, "Operational")
                 painter.setPen(Qt.PenStyle.NoPen)

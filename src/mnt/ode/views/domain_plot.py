@@ -74,7 +74,7 @@ class Palette:
         self.failed = parse_color(options.non_operational_marker_color)
         self.failed.setAlphaF(options.non_operational_marker_alpha if options.include_non_operational else 0)
         self.passed = parse_color(options.operational_marker_color)
-        self.label_color = options.label_color
+        self.label_color = parse_color(options.label_color)
         self.levels = data.temperature_range
         self.cmap = pg.colormap.get("viridis")
         self.colors = np.array([self.failed.getRgb(), self.passed.getRgb()], dtype=np.uint8)
@@ -90,9 +90,9 @@ class Palette:
     def colorbar(self) -> pg.ColorBarItem:
         """Build the read-only temperature key in kelvin."""
         bar = pg.ColorBarItem(values=self.levels, colorMap=self.cmap, interactive=False, colorMapMenu=False)
-        bar.getAxis("left").setLabel("Critical temperature (K)", color=self.label_color)
-        bar.axis.setTextPen(parse_color(self.label_color))
-        bar.axis.setPen(parse_color(self.label_color))
+        bar.getAxis("left").setLabel("Critical temperature (K)", color=self.label_color.name())
+        bar.axis.setTextPen(self.label_color)
+        bar.axis.setPen(self.label_color)
         return bar
 
 
@@ -106,7 +106,9 @@ class Domain2D(pg.PlotWidget):
         o = data.options
         self.options = o
         self.selection: tuple[float, float, str] | None = None
-        super().__init__(background=parse_color(o.background_color))
+        background = parse_color(o.background_color)
+        super().__init__(background=background)
+        palette = Palette(data)
         self.x_axis = plot_axis(data.x, o.x_range, log=o.x_log)
         self.y_axis = plot_axis(data.y, o.y_range, log=o.y_log)
         p = self.getPlotItem()
@@ -115,17 +117,16 @@ class Domain2D(pg.PlotWidget):
         p.setMouseEnabled(x=False, y=False)
         p.layout.setContentsMargins(10, 18, 24, 10)
         if o.title:
-            p.setTitle(o.title, color=o.title_color)
+            p.setTitle(o.title, color=parse_color(o.title_color))
         for side, dimension, axis in (("bottom", o.x_param, self.x_axis), ("left", o.y_param, self.y_axis)):
             item = p.getAxis(side)
             item.setPen(parse_color(o.axes_color))
             item.setTextPen(parse_color(o.axes_color))
-            item.setLabel(text=LABELS[dimension], color=o.label_color)
+            item.setLabel(text=LABELS[dimension], color=palette.label_color.name())
             item.setTicks([axis.ticks()])
             item.setStyle(hideOverlappingLabels=False)
         p.getViewBox().setBorder(parse_color(o.axes_color))
         p.setRange(xRange=(self.x_axis.low, self.x_axis.high), yRange=(self.y_axis.low, self.y_axis.high), padding=0)
-        palette = Palette(data)
         if data.grid is not None:
             image = pg.ImageItem(
                 palette.colors[palette.indices[data.grid.rows]],
@@ -149,7 +150,7 @@ class Domain2D(pg.PlotWidget):
             if o.include_non_operational:
                 layers.append((~data.operational, QBrush(palette.failed), o.non_operational_marker_size))
             for mask, fill, diameter in layers:
-                if not mask.any():
+                if not diameter or not mask.any():
                     continue
                 points = pg.ScatterPlotItem(
                     x=x[mask], y=y[mask], brush=fill, pen=None, size=(diameter + 1) * o.figure_dpi / 72
@@ -159,9 +160,12 @@ class Domain2D(pg.PlotWidget):
         if palette.levels is not None:
             p.layout.addItem(palette.colorbar(), 2, 5)
         elif o.show_legend and data.kelvin is None:
-            legend = p.addLegend(offset=(10, 10), brush=o.background_color, labelTextColor=o.label_color)
-            for text, color in (("Operational", palette.passed), ("Non-Operational", palette.failed)):
-                if color.alpha():
+            legend = p.addLegend(offset=(10, 10), brush=background, labelTextColor=palette.label_color)
+            for text, color, size in (
+                ("Operational", palette.passed, o.operational_marker_size),
+                ("Non-Operational", palette.failed, o.non_operational_marker_size),
+            ):
+                if size and color.alpha():
                     legend.addItem(
                         pg.ScatterPlotItem(pen=None, brush=color, symbol="s" if data.grid else "o", size=8), text
                     )

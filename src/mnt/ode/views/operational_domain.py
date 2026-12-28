@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import sys
-from functools import cache
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot
@@ -37,9 +36,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@cache
 def _supports_opengl(shared: QOpenGLContext) -> bool:
-    """Check once per Qt share group whether PyOpenGL sees the same current context."""
+    """Check that PyOpenGL can use the current Qt context, which may change during a sweep."""
     if not shared.isValid() or shared.format().version() < (2, 1):
         return False
 

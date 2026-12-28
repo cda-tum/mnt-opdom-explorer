@@ -7,8 +7,11 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import numpy as np
+import pyqtgraph.opengl as gl
 import pytest
 from PyQt6.QtCore import QCoreApplication, QEvent, Qt
 from PyQt6.QtGui import QImage, QOpenGLContext
@@ -17,7 +20,24 @@ from PyQt6.QtWidgets import QApplication
 from mnt.ode.models import OperationalDomainPlotOptions, SweepDimension
 from mnt.ode.services.operational_domain_plotting_service import DomainPlot, PlottingError
 from mnt.ode.views.domain_cloud import DomainCloud, coordinate_colors
+from mnt.ode.views.domain_plot import Palette
 from mnt.ode.views.operational_domain import _supports_opengl, _three_dimensional_plot
+
+if TYPE_CHECKING:
+    from pytestqt.qtbot import QtBot
+
+
+@pytest.mark.parametrize(("passed_size", "failed_size", "count"), [(0, 2, 1), (4, 0, 2), (0, 0, 0)])
+def test_cloud_marker_sizes(qtbot: QtBot, passed_size: int, failed_size: int, count: int) -> None:
+    """Only upload visible samples to the temperature cloud."""
+    options = OperationalDomainPlotOptions(
+        z_param=SweepDimension.MU_MINUS, operational_marker_size=passed_size, non_operational_marker_size=failed_size
+    )
+    values = np.array([1.0, 2.0, 3.0])
+    data = DomainPlot(options, values, values, np.array([True, True, False]), values, values)
+    cloud = DomainCloud(data, Palette(data))
+    qtbot.addWidget(cloud)
+    assert sum(len(item.pos) for item in cloud.items if isinstance(item, gl.GLScatterPlotItem)) == count
 
 
 def test_calculate_colors() -> None:
@@ -35,6 +55,20 @@ def test_invalid_gradient_uses_default_endpoints() -> None:
         OperationalDomainPlotOptions(three_d_color_start="white", three_d_color_end="missing-color"),
     )
     np.testing.assert_allclose(colors, np.array([[128, 26, 153], [255, 0, 0]]) / 255)
+
+
+def test_context_loss() -> None:
+    """Recheck a previously valid shared context before creating the result widget."""
+    with (
+        patch("mnt.ode.views.operational_domain.QOpenGLContext") as context,
+        patch("mnt.ode.views.operational_domain.QOffscreenSurface"),
+        patch("OpenGL.platform.GetCurrentContext", return_value=1),
+    ):
+        shared = context.globalShareContext.return_value
+        shared.format.return_value.version.return_value = (3, 0)
+        shared.isValid.side_effect = [True, False]
+        assert _supports_opengl(shared)
+        assert not _supports_opengl(shared)
 
 
 def test_native_rendering() -> None:
