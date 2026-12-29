@@ -149,9 +149,9 @@ wille = "wille"
 [tool.uv]
 required-version = ">=0.13.10"
 
-# Patched Soup Sieve releases used by the documentation theme require Python 3.11.5.
+# Sphinx 9.2 supports Docutils 0.23 and requires Python 3.13.
 [tool.uv.dependency-groups]
-docs = { requires-python = ">=3.11.5" }
+docs = { requires-python = ">=3.13" }
 
 [dependency-groups]
 test = [
@@ -160,9 +160,10 @@ test = [
     "pytest-qt>=4.5",
 ]
 docs = [
+    "docutils>=0.23.2",
     "furo>=2024.8.6",
     "myst-parser>=4",
-    "sphinx>=8.2",
+    "sphinx>=9.2",
 ]
 dev = [
     { include-group = "test" },
