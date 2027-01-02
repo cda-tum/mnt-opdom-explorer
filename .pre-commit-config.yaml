@@ -70,7 +70,7 @@ repos:
         args: [--offline]
 
   - repo: https://github.com/henryiii/validate-pyproject-schema-store
-    rev: 2026.12.24
+    rev: 2026.12.29
     hooks:
       - id: validate-pyproject
 
